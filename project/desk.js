@@ -6463,6 +6463,20 @@ function rsAdjustGrade(grade, rsResult) {
             if (o != null) { t.entryPrice = o; t.entryDate = days[0]; changed = true; }
             else return;                       // no open yet — session hasn't started
           }
+          // 拆股/合股：Yahoo 返回的 OHLC 会随拆股整体回溯调整，而入场价与已冻结的检查点是
+          // 当时（拆股前）的口径写下的。不处理的话，2 拆 1 之后收益会凭空算成 −50%。
+          // 每次拿到日线就拿当前口径下的入场日开盘价与已存的入场价比：差出 2% 以上就是
+          // 口径变了，把入场价、检查点、最新价一并按同一比例换到当前口径（原有收益率不变）。
+          const o0 = j.openResults?.[t.sym]?.[days[0]];
+          if (t.entryPrice > 0 && o0 > 0 && t.entryDate === days[0]) {
+            const k = o0 / t.entryPrice;
+            if (Math.abs(k - 1) > 0.02) {
+              t.entryPrice = o0;
+              for (const key of Object.keys(t.checkpoints || {})) if (t.checkpoints[key]?.px > 0) t.checkpoints[key].px *= k;
+              if (t.lastPx > 0) t.lastPx *= k;
+              changed = true;
+            }
+          }
           // One consistent basis for the whole series: adjusted closes only if they cover
           // every session, raw closes otherwise. Two reasons this is not a `||` fallback
           // per day. Mixing bases inside one series compares prices scaled differently.
