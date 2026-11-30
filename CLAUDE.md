@@ -1704,6 +1704,7 @@ h.bx.entrySectorEtf  // 板块ETF代码（如 "XLK"）
 | v930 | **Dashboard 顶部卡片改为模拟仓总览同款样式 + 按压动效去卡顿**：①`#overview .ov-card` 对齐 Sim 页 `.sim-card`——平 `--bg-1` 底 + 细描边，去掉青色短线（`.ov-tick`）、右上光晕、NAV 渐变底与渐变字，尺寸与网格布局不变（作用域限定 `#overview`）。②按压卡顿处理：卡片（`.hc-card/.journal-card/.wl-card`）不再用 scale / 悬停上浮（大卡片缩放要重绘整块文字，是卡的来源之一，v927 加的悬停 translateY 一并删除），改成按下 opacity .88、松手 .12s 回弹；小控件缩放 .97 且按下瞬时（`transition-duration:.05s`）；全局给按钮/卡片/行加 `touch-action: manipulation` 去掉触屏点击延迟。 |
 | v931 | **页签切换与抽屉弹出的入场微动效**（用户）。①页签内容淡入：`tabSwap(panel)` 给面板内除 `.panel-head` 外的子元素加 `.tab-swap`（opacity + 6px 上移，.22s），接在现持仓/模拟仓的「持仓中/已平仓」页签点击处；Sim 页子页签（模型选股/存档/模拟仓）靠 CSS 动画在 `display` 由无变有时自动触发。②抽屉弹出：`drawerIn()` 在两个 `openDrawer` 里给 `#drawer` 临时加 `.drawer-in`（600ms 后移除，避免之后切换滑动类时动画重播），头部与正文依次上浮淡入（延迟 .08s/.14s，`backwards` 填充）；左右滑动切换的 `swipe-*` 动画不受影响。全部只用 opacity/transform、结束后不留 transform（不形成 containing block），`prefers-reduced-motion` 下关闭。页面级切换原本就有 `.page-enter`。 |
 | v932 | **抽屉弹出动效只留抽屉本身的滑入，去掉内容区（头部/正文）的依次上浮淡入**（用户：「抽屉动效说的是抽屉本身模块的动效，其中的内容区动效可以删除」）。删除 `drawerIn()` 及两处调用、`.drawer.drawer-in` 与 `@keyframes drawer-part-in` 及 reduced-motion 里对应选择器；页签内容淡入（`tabSwap`）与左右滑动切换动画不受影响。缓存 v932。 |
+| v933 | **手动平仓的默认日期改按美东日历，修出场质量「出场后第 N 日」与实际平仓日差一天**（用户：模拟仓出场质量的日期没对齐）。平仓弹窗默认日期、日期上限与 `closePosition` 的兜底日期原来用 `new Date().toISOString().slice(0,10)`（UTC 日期），而 `/api/history` 的交易日是美东日期、`eqVerdict` 用 `日期 > 平仓日` 取「出场后」的交易日：北京早上（≈美东前一天晚间、UTC 已跨日）手动平仓会记成「第二天」，于是第二天那根日线被当成出场前、少算一个交易日。改为 `etNow().date`。挂单自动成交发生在美股开盘时段（UTC 日期与美东相同），不受影响；**已记下的旧平仓日期不会回改**。缓存 v933。 |
 
 ---
 

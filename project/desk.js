@@ -5131,7 +5131,7 @@ function rsAdjustGrade(grade, rsResult) {
     if (hint) hint.textContent = `持有 ${pos.qty} 股`;
     $("#close-pos-sym-label").textContent = sym;
     updateClosePnlPreview(pos, pos.last, pos.qty);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = etNow().date;
     const dateInput = $("#close-pos-date-input");
     dateInput.value = today;
     dateInput.min = pos.entry?.slice(0, 10) || "";
@@ -5242,7 +5242,7 @@ function rsAdjustGrade(grade, rsResult) {
       // Manual / real holdings — immediate close
       const val = parseFloat(input.value);
       if (isNaN(val) || val <= 0) { input.focus(); return; }
-      const dateVal = $("#close-pos-date-input").value || new Date().toISOString().slice(0, 10);
+      const dateVal = $("#close-pos-date-input").value || etNow().date;
       closePosition(pendingCloseSym, val, dateVal, closeQty);
       pendingCloseSym = null;
       closeModal("close-pos-modal");
@@ -5270,7 +5270,7 @@ function rsAdjustGrade(grade, rsResult) {
 
     const cp  = (closePrice != null && closePrice > 0) ? closePrice : pos.last;
     const qty = (closeQty != null && closeQty > 0 && closeQty < pos.qty) ? closeQty : pos.qty;
-    const cd  = closeDate || new Date().toISOString().slice(0, 10);
+    const cd  = closeDate || etNow().date;
     // 出场 id：由挂单成交的用 `x:<订单id>`（任何设备再成交一遍得到同一个 id，合并时自然只剩一份），
     // 手动平仓现抽一个。`_xat` 是出场的先后依据——两台设备各卖了一遍同一笔仓位时，只有最早的算数。
     const xid = opts.xid || newExitId();
