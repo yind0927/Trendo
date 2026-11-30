@@ -13751,9 +13751,7 @@ function rsAdjustGrade(grade, rsResult) {
     const status = minAfter < EQ_VERDICT_DAYS ? "pending"
       : pct >= EQ_VERDICT_PCT ? "wrong" : pct <= -EQ_VERDICT_PCT ? "right" : "flat";
     // 金额＝出场之后这些股票的价格变动 × 卖出股数：wrong 是少赚的，right 是躲开的。
-    // 已走到的最后一个交易日（多笔出场取最晚那一天），让「第N日」能对上日历
-    const lastD = elapsed > 0 ? legs.map(l => l.after[elapsed - 1]).sort().pop() : null;
-    return { status, cells, exitPx, soldQty, elapsed, pct, amt, lastD };
+    return { status, cells, exitPx, soldQty, elapsed, pct, amt };
   }
 
   // 颜色不按涨跌给：出场后上涨在这里是「走早了」的信号，用绿色会读成「好事」。
@@ -13764,7 +13762,7 @@ function rsAdjustGrade(grade, rsResult) {
     const v = eqVerdict(h, records);
     if (!v || v.elapsed === 0) return "";   // 刚平仓、一个交易日都还没走：整行不显示
     const sg = x => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(1)}%`;
-    const num = v.status === "pending" ? `${v.elapsed}/${EQ_VERDICT_DAYS}个交易日${v.lastD ? " · " + v.lastD.slice(5) : ""} ${sg(v.pct)}` : `${EQ_VERDICT_DAYS}日 ${sg(v.pct)}`;
+    const num = v.status === "pending" ? `第${v.elapsed}日 ${sg(v.pct)}` : `${EQ_VERDICT_DAYS}日 ${sg(v.pct)}`;
     const tag = { right: ["good", "正确"], wrong: ["miss", "错误"], flat: ["flat", "持平"], pending: ["pend", "待定"] }[v.status];
     return `<div class="eq-after">
       <span class="eq-after-lbl">出场后</span>
