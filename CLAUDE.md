@@ -69,9 +69,9 @@ project/
     stock-analysis.js  — 个股 AI 分析
     data.js            — 跨设备云同步（Upstash Redis）；**同一函数里还承载模拟仓存档的读写（`?archive=`/`?archives=`，v898）**；POST 时按blob是否含挂单维护 `trendo:order_keys` 注册表；**冲突判定用服务端单调版本号 `rev`、不是时钟**（v839）：客户端载荷带 `_baseRev`，与云端 `rev` 不等→409 不写；不带 `_baseRev` 的老客户端退回按 `savedAt` 拦旧盖新（v837）；跨天首次写入前把旧快照 LPUSH 进 `trendo:snap:<key>`（留 10 份/90 天），`?snaps=1` 列目录、`?snap=N` 取回
     order-check.js     — 模拟仓挂单后台成交 worker（扫描 `trendo:order_keys` → 读用户blob → 镜像客户端成交逻辑（市价/限价、部分/全部平仓、CC结算、calcTradingDays）→ **写回前重新 GET 一次，只覆盖 simHoldings/simClosed/simPending/simClosePending 四个字段并 `rev++`**（v839：此前整块写回函数开头读到的 data，期间别的设备推的期权/持仓记录会被几十秒前的旧副本抹掉，而且绕过 POST 闸门、还把 savedAt 刷新成"现在"）；客户端 visibilitychange 时按 rev 拉取接收成交结果
-    market-summary.js  — 市场日报 AI 简报（Claude Sonnet 5.5，effort low，含新闻+市场数据；v938 起，持仓分析与回撤解读仍是 4.6）
-    holdings-brief.js  — 持仓分析 AI 简报（Claude Sonnet 4.6，含个股新闻+市场环境）
-    drawdown-context.js — 历史回撤情景分析（VOO/QQQ 近15年单日大跌后续走势统计 + Claude 解读）
+    market-summary.js  — 市场日报 AI 简报（Claude Sonnet 5.5，effort medium，含新闻+市场数据）
+    holdings-brief.js  — 持仓分析 AI 简报（Claude Sonnet 5.5，effort medium，含个股新闻+市场环境）
+    drawdown-context.js — 历史回撤情景分析（VOO/QQQ 近15年单日大跌后续走势统计 + Claude Sonnet 5.5 解读）
 ```
 
 ---
@@ -1709,6 +1709,7 @@ h.bx.entrySectorEtf  // 板块ETF代码（如 "XLK"）
 | v936 | **模型选股：标的拆股/合股后收益算错**（用户：选股里有拆股的标的，计算方式需要调整）。Yahoo 返回的 OHLC 会随拆股整体回溯调整，而 `entryPrice` 与已冻结的检查点是拆股前口径写下的，拆股后新取的价格是新口径，一除就差整个拆股比例（2 拆 1 → −50%）。`mpRefresh` 每次取到日线，就拿当前口径下入场日开盘价与已存入场价比，差出 2% 以上即判定口径变了，把入场价、各检查点、最新价按同一比例（`k = 新开盘 ÷ 旧入场价`）换到当前口径，已有收益率不变；之后新增的检查点天然用新口径。分红仍由 `f0` 处理。限制：只在批次还有未走满检查点时才会刷新，全部走满（d60）后的批次不再拉取，之后发生的拆股不会再校正。缓存 v936。 |
 | v937 | **AI 总结顶部卡片改为「做多 / 做空各自的表现」**（用户）。顶部先并排两块：做多、做空，各给「至今平均」大字 + 1/5/10/20 日平均涨幅与方向胜率（做多涨、做空跌；做空的平均涨幅越负越好、颜色按方向对错着色）+ 样本只数，用标的自己的涨跌幅（与逐日卡片同口径）；下方一排保留多空差·5日、多空差·20日、已记录天数；原「单只命中率」卡并入两块里。逐日记录收起行的「多 / 空 最佳」确认口径：取已收盘的最新一根（`last`，前收→最新收盘，不含盘中未收盘的今天），做多取涨最多的一只、做空取跌最多的一只。 |
 | v938 | **市场日报 AI 简报（同时是 AI 总结页签的标的来源）升级为 Claude Sonnet 5.5**（用户）。`api/market-summary.js`：模型 `claude-sonnet-5-5`、`output_config.effort="low"`、`max_tokens` 1600→4000（新模型默认带思考，思考 token 计入上限）；取文本改为按类型找 `text` 块（开思考后 `content[0]` 可能是 thinking 块，原写法会取到空串）；加 `fallbacks:"default"` + beta 头 `server-side-fallback-2026-07-01` 并处理 `stop_reason=="refusal"`。价格 $2/$10 每百万 token（4.6 为 $3/$15），估算每次约 $0.02。只改服务端，无缓存版本号变更；持仓分析/回撤解读未动。**未实测**：本环境无 API 密钥，上线后第一次生成请留意简报与标的清单是否正常。 |
+| v939 | **三个 AI 接口统一为 Claude Sonnet 5.5 + effort medium**（用户：推理用 medium，持仓分析和历史回撤也升级）。`market-summary.js` effort low→medium；`holdings-brief.js`、`drawdown-context.js` 由 4.6 升到 `claude-sonnet-5-5`，`max_tokens` 900→3000、500→3000（思考 token 计入上限），同样加 `fallbacks:"default"` + beta 头，取文本改按 `text` 块找，拒答时分别返回 502 / 空解读。超时仍 30 秒：medium 比 low 慢，若手机端出现「AI request failed … timeout」需放宽。只改服务端，无缓存版本变更，**未实测**。 |
 
 ---
 

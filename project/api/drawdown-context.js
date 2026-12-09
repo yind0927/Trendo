@@ -260,18 +260,21 @@ export default async function handler(req, res) {
             headers: {
               "x-api-key": anthropicKey,
               "anthropic-version": "2023-06-01",
+              "anthropic-beta": "server-side-fallback-2026-07-01",
               "content-type": "application/json",
             },
             body: JSON.stringify({
-              model: "claude-sonnet-4-6",
-              max_tokens: 500,
+              model: "claude-sonnet-5-5",
+              max_tokens: 3000,   // 思考 token 计入上限
+              output_config: { effort: "medium" },
+              fallbacks: "default",
               messages: [{ role: "user", content: prompt }],
             }),
             signal: AbortSignal.timeout(30000),
           });
           if (aiRes.ok) {
             const aiData = await aiRes.json();
-            payload.summary = aiData.content?.[0]?.text?.trim() || "";
+            payload.summary = aiData.stop_reason === "refusal" ? "" : (aiData.content || []).filter(b => b.type === "text").map(b => b.text).join("").trim();
             payload.aiSource = "claude";
             if (payload.summary) await kvSet(aiKey, { summary: payload.summary });
           } else {

@@ -228,11 +228,14 @@ ${holdingsText}
       headers: {
         "x-api-key":         anthropicKey,
         "anthropic-version": "2023-06-01",
+        "anthropic-beta":    "server-side-fallback-2026-07-01",
         "content-type":      "application/json",
       },
       body: JSON.stringify({
-        model:      "claude-sonnet-4-6",
-        max_tokens: 900,
+        model:      "claude-sonnet-5-5",
+        max_tokens: 3000,   // 思考 token 计入上限
+        output_config: { effort: "medium" },
+        fallbacks:  "default",
         messages:   [{ role: "user", content: prompt }],
       }),
       signal: AbortSignal.timeout(30000),
@@ -242,7 +245,9 @@ ${holdingsText}
       return res.status(502).json({ error: `Claude API error: ${err.slice(0, 200)}` });
     }
     const aiData = await aiRes.json();
-    summary = aiData.content?.[0]?.text?.trim() || "";
+    if (aiData.stop_reason === "refusal")
+      return res.status(502).json({ error: `Claude 拒绝了这次请求（${aiData.stop_details?.category || "refusal"}）` });
+    summary = (aiData.content || []).filter(b => b.type === "text").map(b => b.text).join("").trim();
   } catch (e) {
     return res.status(500).json({ error: `AI request failed: ${e.message}` });
   }

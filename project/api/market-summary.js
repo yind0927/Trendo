@@ -281,9 +281,9 @@ sym 必须是真实存在的美股上市代码（1-5 位大写字母），6 个�
       body: JSON.stringify({
         model:      "claude-sonnet-5-5",
         // 5.5 默认带思考，思考 token 也算在 max_tokens 里，所以比 4.6 时的 1600 放宽；
-        // effort 压到 low（简报是整理新闻，不需要深想），省钱也更快
+        // effort 用 medium（Sonnet 5.5 的 medium 已够整理新闻 + 挑标的）
         max_tokens: 4000,
-        output_config: { effort: "low" },
+        output_config: { effort: "medium" },
         fallbacks:  "default",   // 被安全分类器拒答时由服务端换模型重试
         messages:   [{ role: "user", content: prompt }],
       }),
