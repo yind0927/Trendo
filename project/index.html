@@ -2165,7 +2165,18 @@
   .bp-pk-hz > div { background:var(--bg-2); border-radius:8px; padding:6px 8px; font-family:var(--f-mono); font-size:12px; display:flex; flex-direction:column; gap:1px; }
   .bp-pk-hz i { margin:0; }
   .bp-pk-hz em { font-style:normal; font-size:10px; color:var(--fg-3); }
-  .bp-sum { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:14px; }
+  .bp-sides { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
+  .bp-side { background:var(--bg-2); border-radius:12px; padding:12px 14px; }
+  .bp-side-h { display:flex; align-items:baseline; justify-content:space-between; font-size:12px; }
+  .bp-side-h b { font-size:13px; } .bp-side.long .bp-side-h b { color:var(--up); } .bp-side.short .bp-side-h b { color:var(--down); }
+  .bp-side-h span { font-size:10.5px; color:var(--fg-3); }
+  .bp-side-big { margin:6px 0 8px; font-family:var(--f-mono); font-size:24px; font-weight:700; display:flex; align-items:baseline; gap:8px; }
+  .bp-side-big small { font-size:10.5px; font-weight:500; color:var(--fg-3); font-family:inherit; }
+  .bp-side-hz { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; border-top:1px solid var(--line); padding-top:8px; }
+  .bp-side-hz > div { display:flex; flex-direction:column; gap:2px; font-family:var(--f-mono); font-size:12px; min-width:0; }
+  .bp-side-hz i { font-style:normal; font-size:10px; color:var(--fg-3); font-family:inherit; }
+  .bp-side-hz em { font-style:normal; font-size:9.5px; color:var(--fg-3); font-family:inherit; white-space:nowrap; }
+  .bp-sum { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:14px; }
   .bp-card { background:var(--bg-2); border-radius:12px; padding:12px 14px; }
   .bp-card .k { font-size:10px; letter-spacing:.06em; color:var(--fg-3); text-transform:uppercase; }
   .bp-card .v { font-size:22px; font-weight:700; font-family:var(--f-mono); margin-top:4px; }
@@ -2193,7 +2204,7 @@
   .bp-up { color:var(--up); } .bp-dn { color:var(--down); } .bp-na { color:var(--fg-3); }
   .bp-empty { color:var(--fg-3); font-size:12.5px; padding:24px 4px; line-height:1.7; }
   .bp-note { color:var(--fg-3); font-size:11px; line-height:1.6; margin-top:14px; }
-  @media (max-width:768px) { .bp-latest { grid-template-columns:1fr; } .bp-sum { grid-template-columns:repeat(2,1fr); } .bp-card .v { font-size:19px; } }
+  @media (max-width:768px) { .bp-latest { grid-template-columns:1fr; } .bp-sum { grid-template-columns:repeat(2,1fr); } .bp-sides { grid-template-columns:1fr; } .bp-side-big { font-size:21px; } .bp-card .v { font-size:19px; } }
   .insp-panel-in { animation: insp-in .18s cubic-bezier(.22,1,.36,1) both; }
   @keyframes insp-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .insp-panel-in { animation: none; } }
@@ -7166,8 +7177,8 @@
   </div>
 </div>
 
-<script src="data.js?v=936"></script>
-<script src="desk.js?v=936"></script>
+<script src="data.js?v=937"></script>
+<script src="desk.js?v=937"></script>
 <script>
 if ("serviceWorker" in navigator) {
   // Auto-reload when a new SW activates (skipWaiting in install + claim in activate

@@ -7066,10 +7066,27 @@ function rsAdjustGrade(grade, rsResult) {
     const card = (k, a, unit, sub) => `<div class="bp-card"><div class="k">${k}</div>
       <div class="v">${a.n ? `${unit === "%" ? a.hit.toFixed(0) + "%" : pp(a.mean)}${unit === "pp" ? `<span class="bp-u"> pp</span>` : ""}` : `<span class="bp-na">—</span>`}</div>
       <div class="s">${a.n ? sub : "还没有走完该期限的记录"}</div></div>`;
-    const cards = `<div class="bp-sum">
+    // 做多 / 做空各自的表现：用标的自己的涨跌幅（与逐日记录卡片同口径）。
+    // 胜率 = 方向对的比例（做多：涨；做空：跌）；做空的平均涨幅越负越好。
+    const sideStat = (list, d, k) => {
+      const v = list.filter(r => r.s && r.s.hz[k] != null).map(r => r.s.hz[k]);
+      if (!v.length) return null;
+      return { n: v.length, mean: v.reduce((x, y) => x + y, 0) / v.length, win: v.filter(x => d === "long" ? x > 0 : x < 0).length / v.length * 100 };
+    };
+    const sideCard = (d, list) => {
+      const cur = list.filter(r => r.s && r.s.last != null).map(r => r.s.last);
+      const curAvg = cur.length ? cur.reduce((x, y) => x + y, 0) / cur.length : null;
+      const good = x => d === "long" ? x > 0 : x < 0;
+      const cell = ([k, n]) => { const s = sideStat(list, d, k);
+        return `<div><i>${n}日</i>${s ? `<span class="${good(s.mean) ? "bp-up" : "bp-dn"}">${s.mean > 0 ? "+" : ""}${s.mean.toFixed(1)}%</span><em>${s.win.toFixed(0)}% · ${s.n}只</em>` : `<span class="bp-na">—</span>`}</div>`; };
+      return `<div class="bp-side ${d}"><div class="bp-side-h"><b>${d === "long" ? "做多" : "做空"}</b><span>${list.length} 只${d === "short" ? " · 跌才算对" : ""}</span></div>
+        <div class="bp-side-big">${curAvg == null ? `<span class="bp-na">—</span>` : `<span class="${good(curAvg) ? "bp-up" : "bp-dn"}">${curAvg > 0 ? "+" : ""}${curAvg.toFixed(1)}%</span>`}<small>至今平均</small></div>
+        <div class="bp-side-hz">${BP_HZ.map(cell).join("")}</div></div>`;
+    };
+    const cards = `<div class="bp-sides">${sideCard("long", longs)}${sideCard("short", shorts)}</div>
+    <div class="bp-sum">
       ${card("多空差 · 5日", sp5, "pp", `做多组 − 做空组 · 赢 ${sp5.n ? sp5.hit.toFixed(0) : 0}% 的日子 · ${sp5.n} 天`)}
       ${card("多空差 · 20日", sp20, "pp", `做多组 − 做空组 · 赢 ${sp20.n ? sp20.hit.toFixed(0) : 0}% 的日子 · ${sp20.n} 天`)}
-      ${card("单只命中率 · 5日", all5, "%", `做多 ${l5.n ? l5.hit.toFixed(0) + "%" : "—"} · 做空 ${s5.n ? s5.hit.toFixed(0) + "%" : "—"} · 共 ${all5.n} 只`)}
       <div class="bp-card"><div class="k">已记录</div><div class="v">${cohorts.length}<span class="bp-u"> 天</span></div><div class="s">独立标的 ${indep.length} · 做多 ${longs.length} · 做空 ${shorts.length}</div></div>
     </div>`;
     const warn = (sp5.n < BP_MIN_DAYS || sp20.n < BP_MIN_DAYS)
