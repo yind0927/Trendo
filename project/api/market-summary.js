@@ -275,11 +275,16 @@ sym 必须是真实存在的美股上市代码（1-5 位大写字母），6 个�
       headers: {
         "x-api-key":         anthropicKey,
         "anthropic-version": "2023-06-01",
+        "anthropic-beta":    "server-side-fallback-2026-07-01",
         "content-type":      "application/json",
       },
       body: JSON.stringify({
-        model:      "claude-sonnet-4-6",
-        max_tokens: 1600,
+        model:      "claude-sonnet-5-5",
+        // 5.5 默认带思考，思考 token 也算在 max_tokens 里，所以比 4.6 时的 1600 放宽；
+        // effort 压到 low（简报是整理新闻，不需要深想），省钱也更快
+        max_tokens: 4000,
+        output_config: { effort: "low" },
+        fallbacks:  "default",   // 被安全分类器拒答时由服务端换模型重试
         messages:   [{ role: "user", content: prompt }],
       }),
       signal: AbortSignal.timeout(30000),
@@ -289,7 +294,10 @@ sym 必须是真实存在的美股上市代码（1-5 位大写字母），6 个�
       return res.status(502).json({ error: `Claude API error: ${err.slice(0, 200)}` });
     }
     const aiData = await aiRes.json();
-    summary = aiData.content?.[0]?.text?.trim() || "";
+    if (aiData.stop_reason === "refusal")
+      return res.status(502).json({ error: `Claude 拒绝了这次请求（${aiData.stop_details?.category || "refusal"}）` });
+    // 开了思考时 content[0] 可能是 thinking 块，要按类型找文本块
+    summary = (aiData.content || []).filter(b => b.type === "text").map(b => b.text).join("").trim();
   } catch (e) {
     return res.status(500).json({ error: `AI request failed: ${e.message}` });
   }
