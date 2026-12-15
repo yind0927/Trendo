@@ -1710,6 +1710,7 @@ h.bx.entrySectorEtf  // 板块ETF代码（如 "XLK"）
 | v937 | **AI 总结顶部卡片改为「做多 / 做空各自的表现」**（用户）。顶部先并排两块：做多、做空，各给「至今平均」大字 + 1/5/10/20 日平均涨幅与方向胜率（做多涨、做空跌；做空的平均涨幅越负越好、颜色按方向对错着色）+ 样本只数，用标的自己的涨跌幅（与逐日卡片同口径）；下方一排保留多空差·5日、多空差·20日、已记录天数；原「单只命中率」卡并入两块里。逐日记录收起行的「多 / 空 最佳」确认口径：取已收盘的最新一根（`last`，前收→最新收盘，不含盘中未收盘的今天），做多取涨最多的一只、做空取跌最多的一只。 |
 | v938 | **市场日报 AI 简报（同时是 AI 总结页签的标的来源）升级为 Claude Sonnet 5.5**（用户）。`api/market-summary.js`：模型 `claude-sonnet-5-5`、`output_config.effort="low"`、`max_tokens` 1600→4000（新模型默认带思考，思考 token 计入上限）；取文本改为按类型找 `text` 块（开思考后 `content[0]` 可能是 thinking 块，原写法会取到空串）；加 `fallbacks:"default"` + beta 头 `server-side-fallback-2026-07-01` 并处理 `stop_reason=="refusal"`。价格 $2/$10 每百万 token（4.6 为 $3/$15），估算每次约 $0.02。只改服务端，无缓存版本号变更；持仓分析/回撤解读未动。**未实测**：本环境无 API 密钥，上线后第一次生成请留意简报与标的清单是否正常。 |
 | v939 | **三个 AI 接口统一为 Claude Sonnet 5.5 + effort medium**（用户：推理用 medium，持仓分析和历史回撤也升级）。`market-summary.js` effort low→medium；`holdings-brief.js`、`drawdown-context.js` 由 4.6 升到 `claude-sonnet-5-5`，`max_tokens` 900→3000、500→3000（思考 token 计入上限），同样加 `fallbacks:"default"` + beta 头，取文本改按 `text` 块找，拒答时分别返回 502 / 空解读。超时仍 30 秒：medium 比 low 慢，若手机端出现「AI request failed … timeout」需放宽。只改服务端，无缓存版本变更，**未实测**。 |
+| v940 | **访问密码重设为 `Trendo`**（用户要求）。只改 `index.html` 里的 `PW_HASH`（SHA-256）与注释；之前注释里的默认密码已与实际哈希脱节。已登录的设备因 `trendo_auth_v1` 仍无需重输。缓存 v940。 |
 
 ---
 
