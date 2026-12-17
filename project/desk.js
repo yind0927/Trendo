@@ -13746,9 +13746,9 @@ function rsAdjustGrade(grade, rsResult) {
   // 心算一次才有意义，而那个心算的结果恰好就是百分比本身。
   const EQ_AFTER_DAYS = [5, 10, 20];
   const EQ_VERDICT_DAYS = 20;   // 判定与汇总统一锚在第 20 个交易日
-  const EQ_VERDICT_PCT = 3;     // ±3% 以内分不出对错
+  const EQ_VERDICT_PCT = 5;     // ±5% 以内分不出对错
   // 一笔交易的出场判定。逐笔徽章与顶部汇总共用这一处，两边的口径不可能对不上。
-  // status: right 躲开回落 / wrong 走早了 / flat ±3% 以内 / pending 第 20 日还没到 / null 没有数据
+  // status: right 躲开回落 / wrong 走早了 / flat ±5% 以内 / pending 第 20 日还没到 / null 没有数据
   function eqVerdict(h, records) {
     const ySym = h.kind === "crypto" ? `${h.sym}-USD` : h.sym;
     const prices = histCache[ySym];
