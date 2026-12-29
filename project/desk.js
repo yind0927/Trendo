@@ -18198,7 +18198,7 @@ function rsAdjustGrade(grade, rsResult) {
     if (!ah) return "";
     if (ah.unavailable) {
       const why = ah.why === "fg" ? `FGI（恐慌贪婪指数）历史没有拿到${ah.err ? `：${bpEsc(ah.err)}` : ""}。`
-        : ah.why === "vix" ? "VIX 历史没有拿到（Yahoo 请求失败）。"
+        : ah.why === "vix" ? `VIX 历史没有拿到${ah.err ? `：${bpEsc(ah.err)}` : ""}。`
         : ah.why === "voo" ? `VOO 历史只有 ${ah.n} 个交易日，至少需要 200 个。`
         : "FGI、VIX、VOO 三份历史没有重叠的交易日。";
       return `<div class="mkt-card mkt-advice">
@@ -19438,6 +19438,7 @@ function rsAdjustGrade(grade, rsResult) {
       // 综合建议逐日回放。用的全是上面那两次请求已经拿回来的数据，无额外调用。
       const advice = buildAdviceHistory(vooCloses, vooDates, vixByDate, fgByDate, ADVICE_SESSIONS);
       if (advice?.why === "fg") advice.err = fgV?.error || "接口无响应";
+      if (advice?.why === "vix") advice.err = histRes.value?.errors?.["^VIX"] || "";
       // 距下一状态：概率与日波动标准差全部由上面已经拿到的序列现算，无额外请求。
       // 每条序列都带自己的日期——「两项同时」那条路要按日期取交集逐日对齐，
       // FGI 的日期与 VOO 的交易日并不总是一一对应。
