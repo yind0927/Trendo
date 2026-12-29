@@ -1712,6 +1712,7 @@ h.bx.entrySectorEtf  // 板块ETF代码（如 "XLK"）
 | v939 | **三个 AI 接口统一为 Claude Sonnet 5.5 + effort medium**（用户：推理用 medium，持仓分析和历史回撤也升级）。`market-summary.js` effort low→medium；`holdings-brief.js`、`drawdown-context.js` 由 4.6 升到 `claude-sonnet-5-5`，`max_tokens` 900→3000、500→3000（思考 token 计入上限），同样加 `fallbacks:"default"` + beta 头，取文本改按 `text` 块找，拒答时分别返回 502 / 空解读。超时仍 30 秒：medium 比 low 慢，若手机端出现「AI request failed … timeout」需放宽。只改服务端，无缓存版本变更，**未实测**。 |
 | v940 | **访问密码重设为 `Trendo`**（用户要求）。只改 `index.html` 里的 `PW_HASH`（SHA-256）与注释；之前注释里的默认密码已与实际哈希脱节。已登录的设备因 `trendo_auth_v1` 仍无需重输。缓存 v940。 |
 | v941 | **出场质量「出场对错」判定阈值 ±3% → ±5%**（用户：出场质量都按 5% 为基准）。`EQ_VERDICT_PCT` 一处常量，逐笔徽章、顶部汇总、金额、盈亏×对错 2×2、筛选共用同一判定，所以全部同步；卡头注脚「±5% 为界」自动跟随。出场效率 70%/45% 分档不是这个口径，未动。**已记下的结果会按新阈值重新判**（判定是实时算的、不落盘），个别原本 3–5% 的「错误/正确」会变「持平」。缓存 v941。 |
+| v942 | **周期分析「暂时无法回放」：FGI 接口加兜底 + 失败原因写清楚**（用户报）。卡片只在 FGI/VIX/VOO 历史缺失时才出现这句话；本环境连不上 CNN 与线上站点，**线上究竟是哪一项失败未能实证**，最可能是 CNN 拒绝请求。①`api/feargreed.js`：完整浏览器请求头、默认地址失败或无历史时再试 `/graphdata/<起始日>`；每次成功把读数+日频历史合并存 Redis `trendo:fgi_last`（留 800 天），上游全失败时返回存档（`stale`/`asOf`/`error`），无存档才 502；`maxDuration` 20。②`api/history.js`：query1 失败换 query2 重试（404 不重试）；有 symbol 缺失时只缓存 60 秒，不再把一次偶发失败固定住半小时。③客户端：空态按 `why` 写明缺哪份数据及上游报错；**FGI 缺失时此前静默按 50 计算、看起来像真的中性**，现在页面顶部提示、FGI 卡与情绪轴显示「暂缺」、离下一阶段/离触发不列 FGI、AI 简报不传 fg；存档读数超过 4 天不当现值；回放的 FGI 前值最多补 5 个交易日。④`api/market-summary.js` 定时生成时的 CNN 地址拼错（`feargreed`→`fearandgreed`），FGI 一直没传进去，已改。测试：真实 handler + 浏览器 11 项（正常/存档/全挂/VIX 缺）。 |
 
 ---
 

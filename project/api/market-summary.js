@@ -186,8 +186,12 @@ export default async function handler(req, res) {
           headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" },
           signal: AbortSignal.timeout(6000),
         }).then(r => r.json()),
-        fetch("https://production.dataviz.cnn.io/index/feargreed/graphdata", {
-          headers: { "User-Agent": "Mozilla/5.0" },
+        fetch("https://production.dataviz.cnn.io/index/fearandgreed/graphdata", {
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9",
+            "Origin": "https://www.cnn.com", "Referer": "https://www.cnn.com/markets/fear-and-greed",
+          },
           signal: AbortSignal.timeout(6000),
         }).then(r => r.json()),
       ]);

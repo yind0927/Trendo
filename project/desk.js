@@ -17544,7 +17544,9 @@ function rsAdjustGrade(grade, rsResult) {
     if (!vooCloses?.length || !vooDates?.length) return null;
     // FGI 历史是唯一无法从已有行情推导的输入。拿不到就如实说「历史不可用」，而不是
     // 拿今天的 FGI 去回填过去——那会造出一条看着完整、实则虚构的历史线。
-    if (!fgByDate || !Object.keys(fgByDate).length) return { unavailable: true };
+    if (!fgByDate || !Object.keys(fgByDate).length) return { unavailable: true, why: "fg" };
+    if (!vixByDate || !Object.keys(vixByDate).length) return { unavailable: true, why: "vix" };
+    if (vooCloses.length < 200) return { unavailable: true, why: "voo", n: vooCloses.length };
 
     const e50  = calcEMASeries(vooCloses, 50);
     const e200 = calcEMASeries(vooCloses, 200);
@@ -17555,10 +17557,15 @@ function rsAdjustGrade(grade, rsResult) {
     // 是两回事：前值补齐是这两个指标在那天的真实状态（它们只在交易日更新），不引入
     // 未来信息；序列开始之前没有前值可补，那些天直接不回放。
     const vixAl = new Array(n).fill(null), fgAl = new Array(n).fill(null);
-    let cv = null, cf = null;
+    // FGI 前值最多补 FG_FILL_MAX 个交易日：正常滞后只有几天；上游停更时继续补下去，
+    // 色带会拿一个旧读数画出一段虚构的走向，不如停在最后有数据的地方。
+    const FG_FILL_MAX = 5;
+    let cv = null, cf = null, fAge = 0;
     for (let i = 0; i < n; i++) {
+      fAge++;
       if (vixByDate?.[vooDates[i]] != null) cv = vixByDate[vooDates[i]];
-      if (fgByDate?.[vooDates[i]]  != null) cf = fgByDate[vooDates[i]];
+      if (fgByDate?.[vooDates[i]]  != null) { cf = fgByDate[vooDates[i]]; fAge = 0; }
+      if (fAge > FG_FILL_MAX) cf = null;
       vixAl[i] = cv; fgAl[i] = cf;
     }
 
@@ -17602,7 +17609,7 @@ function rsAdjustGrade(grade, rsResult) {
     }
     // 只回放已收盘的交易日（见 isLiveSession）。放在窗口裁剪之前，窗口长度才是对的。
     if (days.length && isLiveSession(days[days.length - 1].date)) days.pop();
-    if (!days.length) return { unavailable: true };
+    if (!days.length) return { unavailable: true, why: "overlap" };
     if (maxSessions && days.length > maxSessions) days.splice(0, days.length - maxSessions);
 
     const segs = [];
@@ -18190,9 +18197,13 @@ function rsAdjustGrade(grade, rsResult) {
   function mkAdviceHTML(ah, live) {
     if (!ah) return "";
     if (ah.unavailable) {
+      const why = ah.why === "fg" ? `FGI（恐慌贪婪指数）历史没有拿到${ah.err ? `：${bpEsc(ah.err)}` : ""}。`
+        : ah.why === "vix" ? "VIX 历史没有拿到（Yahoo 请求失败）。"
+        : ah.why === "voo" ? `VOO 历史只有 ${ah.n} 个交易日，至少需要 200 个。`
+        : "FGI、VIX、VOO 三份历史没有重叠的交易日。";
       return `<div class="mkt-card mkt-advice">
         ${atitle("周期分析", "Cycle Analysis")}
-        <div class="mkp-empty">暂时无法回放：逐日重算综合建议需要 FGI 日频历史（/api/feargreed 的 <code>history</code> 字段）与至少 200 个交易日的 VOO 数据，当前至少缺其中之一。</div>
+        <div class="mkp-empty">暂时无法回放：${why}数据恢复后重新进入本页即可。</div>
       </div>`;
     }
     const cur = ah.current, total = ah.days.length;
@@ -18309,7 +18320,7 @@ function rsAdjustGrade(grade, rsResult) {
       </div>`;
   }
 
-  function mkAxesHTML(axes) {
+  function mkAxesHTML(axes, fgMissing) {
     if (!axes) return "";
     const { dir, risk, sent, combined, vix, fg, rsi, price, ma50, ma200 } = axes;
     const maNote = (ma50 != null && ma200 != null)
@@ -18338,7 +18349,7 @@ function rsAdjustGrade(grade, rsResult) {
           </div>
           <div class="mkt-axis-card" style="border-color:${mkAlpha(sent.color,25)}">
             <div class="mkt-axis-top"><span class="mkt-axis-name">情绪 · FGI/RSI/VIX</span><span class="mkt-axis-val" style="color:${sent.color}">${sent.label}</span></div>
-            <div class="mkt-axis-meta">FGI ${fg} · RSI ${Number(rsi).toFixed(2)} <span class="mkt-axis-dim">${
+            <div class="mkt-axis-meta">FGI ${fgMissing ? "暂缺" : fg} · RSI ${Number(rsi).toFixed(2)} <span class="mkt-axis-dim">${
               sent.tilt === "trim" || sent.tilt === "cooldown" ? "减仓倾斜"
               : sent.tilt === "accumulate" || sent.tilt === "scale" ? "加仓倾斜" : "中性"}</span></div>
             <div class="mkt-axis-desc">${sent.desc}</div>
@@ -19215,7 +19226,7 @@ function rsAdjustGrade(grade, rsResult) {
   function renderMarket(data) {
     const el = $("#market-content");
     if (!el) return;
-    const { vix, vxn, fg, rsi, vixChg, vxnChg, vixAbs, vxnAbs, fgAbs, fgChg, rsiAbs, rsiChg, vixEMA10, vixTrend, vxnEMA10, vxnTrend, axes, phase, pending, advice, next, breadth } = data;
+    const { vix, vxn, fg, rsi, vixChg, vxnChg, vixAbs, vxnAbs, fgAbs, fgChg, rsiAbs, rsiChg, vixEMA10, vixTrend, vxnEMA10, vxnTrend, axes, phase, pending, advice, next, breadth, fgMissing, fgNote } = data;
     const today = new Date().toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric" });
     const ema10Tag = (ema10, trend) => ema10 == null ? "" : (() => {
       const arr = trend === "up" ? "↑" : trend === "down" ? "↓" : "→";
@@ -19236,14 +19247,15 @@ function rsAdjustGrade(grade, rsResult) {
         <div class="brief-loading">正在生成今日市场简报…</div>
       </div>
       ${sec("当前状态", "Now", "实时价")}
-      ${mkAxesHTML(axes)}
+      ${fgNote ? `<div class="mkp-pending"><span class="mkp-pending-dot" style="background:var(--warn)"></span><span>${fgNote}</span></div>` : ""}
+      ${mkAxesHTML(axes, fgMissing)}
       <div class="mkt-row">
         ${mkIndicatorHTML("vix", vix, vixChg, vixAbs, ema10Tag(vixEMA10, vixTrend))}
         ${mkIndicatorHTML("vxn", vxn, vxnChg, vxnAbs, ema10Tag(vxnEMA10, vxnTrend))}
       </div>
       ${mkVxnVixRatioHTML(vxn, vix)}
       <div class="mkt-row">
-        ${mkIndicatorHTML("fg", fg, fgChg, fgAbs)}
+        ${fgMissing ? `<div class="mkt-card"><div class="mkt-card-label">${MKT_ZONES.fg.label}</div><div class="mkt-card-row"><span class="mkt-card-val" style="color:var(--fg-3)">—</span></div><div class="mkt-chg-row" style="color:var(--fg-3)">数据暂缺</div></div>` : mkIndicatorHTML("fg", fg, fgChg, fgAbs)}
         ${mkIndicatorHTML("rsi", rsi, rsiChg, rsiAbs)}
       </div>
       ${sec("结构与切换", "Structure", "离下一阶段 · 宽度")}
@@ -19257,7 +19269,7 @@ function rsAdjustGrade(grade, rsResult) {
       </div>
       ${sec("周期分析", "Cycle Analysis", "已收盘交易日")}
       ${mkAdviceHTML(advice, axes?.combined)}
-      ${mkPhaseHTML(phase, axes || {}, pending)}
+      ${mkPhaseHTML(phase, { ...(axes || {}), ...(fgMissing ? { fg: null } : {}) }, pending)}
       ${sec("现阶段分析", "Current Phase", "历史回撤 · 季度判据")}
       <div class="brief-card dd-card" id="drawdown-card"></div>
       <div id="cycle-card"></div>
@@ -19287,7 +19299,7 @@ function rsAdjustGrade(grade, rsResult) {
       const [quoteRes, histRes, fgRes] = await Promise.allSettled([
         fetch("/api/quote?stocks=%5EVIX,%5EVXN,VOO,RSP,SPY,QQQ,DIA,IWM").then(r => r.json()),
         fetch("/api/history?symbols=VOO,%5EVIX,%5EVXN,RSP,QQQE,QQQ&from=" + fromDate).then(r => r.json()),
-        fetch("/api/feargreed").then(r => r.json()),
+        fetch("/api/feargreed").then(r => r.json()).catch(e => ({ error: e.message })),
       ]);
 
       // VIX / VXN
@@ -19372,15 +19384,19 @@ function rsAdjustGrade(grade, rsResult) {
       const { ema10: vxnEMA10, trend: vxnTrend } = calcEMA10Trend(histResults, "^VXN");
 
       // Fear & Greed
-      let fg = 50, fgPrev = null, fgByDate = null;
-      if (fgRes.status === "fulfilled" && fgRes.value?.score != null) {
+      // 没有可用读数时情绪轴按中性 50 计算，但必须在页面上写明（fgNote），不能让一个
+      // 占位数看起来像真的「中性」。存档读数超过 4 天（跨一个长周末）也不再当作现值。
+      let fg = 50, fgPrev = null, fgByDate = null, fgMissing = true, fgNote = "";
+      const fgV = fgRes.status === "fulfilled" ? fgRes.value : null;
+      const fgOld = fgV?.stale && !(Date.now() - new Date(fgV.asOf).getTime() < 4 * 86400000);
+      if (fgV?.history && typeof fgV.history === "object") fgByDate = fgV.history;
+      if (fgV?.stale && !fgOld) fgNote = `FGI 数据源暂时不可用，当前用的是 ${new Date(fgV.asOf).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} 的存档读数。`;
+      if (fgV?.score != null && !fgOld) {
+        fgMissing = false;
         fg = fgRes.value.score;
         fgPrev = fgRes.value.prevScore ?? null;
-        // 日频 FGI，供综合建议逐日回放。上游改了结构就退化为「历史不可用」，
-        // 不影响这里其余几个读数。
-        fgByDate = fgRes.value.history && typeof fgRes.value.history === "object"
-          ? fgRes.value.history : null;
       }
+      if (fgMissing) fgNote = "FGI 暂时拿不到，情绪轴按中性 50 计算，综合建议仅供参考。";
 
       const fgAbs = fgPrev != null ? +(fg - fgPrev).toFixed(1) : null;
       const fgChg = fgPrev != null && fgPrev !== 0 ? +((fg - fgPrev) / fgPrev * 100).toFixed(2) : null;
@@ -19421,6 +19437,7 @@ function rsAdjustGrade(grade, rsResult) {
       if (phase) phase.vxnLive = vxn || null;
       // 综合建议逐日回放。用的全是上面那两次请求已经拿回来的数据，无额外调用。
       const advice = buildAdviceHistory(vooCloses, vooDates, vixByDate, fgByDate, ADVICE_SESSIONS);
+      if (advice?.why === "fg") advice.err = fgV?.error || "接口无响应";
       // 距下一状态：概率与日波动标准差全部由上面已经拿到的序列现算，无额外请求。
       // 每条序列都带自己的日期——「两项同时」那条路要按日期取交集逐日对齐，
       // FGI 的日期与 VOO 的交易日并不总是一一对应。
@@ -19433,7 +19450,7 @@ function rsAdjustGrade(grade, rsResult) {
           price: { v: vooCloses, d: vooDates },
           gap:   { v: e50.map((v, i) => v != null && e200[i] != null ? v - e200[i] : null), d: vooDates },
           vix:   vixD ? { v: vixD.map(d => vixSer[d]), d: vixD } : null,
-          fg:    fgD  ? { v: fgD.map(d => fgByDate[d]), d: fgD } : null,
+          fg:    fgD && !fgMissing ? { v: fgD.map(d => fgByDate[d]), d: fgD } : null,
           rsi:   { v: calcRSISeries(vooCloses), d: vooDates },
         };
       })() : {} });
@@ -19451,10 +19468,10 @@ function rsAdjustGrade(grade, rsResult) {
       // 宽度背离：等权 vs 市值加权，用的是上面那一次 history 请求的结果，无额外调用
       _cycBreadth = cycBreadth(histResults);
       const breadth = buildBreadth(histRes.status === "fulfilled" ? histRes.value : null, { VOO: vooLive, RSP: rspLive });
-      renderMarket({ vix, vxn, fg, rsi, vixChg, vxnChg, vixAbs, vxnAbs, fgAbs, fgChg, rsiAbs, rsiChg, vixEMA10, vixTrend, vxnEMA10, vxnTrend, axes, phase, pending, advice, next, breadth });
+      renderMarket({ vix, vxn, fg, rsi, vixChg, vxnChg, vixAbs, vxnAbs, fgAbs, fgChg, rsiAbs, rsiChg, vixEMA10, vixTrend, vxnEMA10, vxnTrend, axes, phase, pending, advice, next, breadth, fgMissing, fgNote });
       // AI brief context: pass the three-axis combined recommendation + direction/sentiment/posMax.
       const mktCtx = {
-        vix, fg, rsi, regime: `${axes.combined.headline} · ${axes.combined.state}`, vixTrend, indices,
+        vix, fg: fgMissing ? null : fg, rsi, regime: `${axes.combined.headline} · ${axes.combined.state}`, vixTrend, indices,
         direction: axes.dir.label, posMax: axes.risk.posMax, sentiment: axes.sent.label,
       };
       _lastMktCtx = mktCtx;

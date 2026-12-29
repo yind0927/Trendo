@@ -25,7 +25,7 @@ export default async function handler(req, res) {
 
   await Promise.all(syms.map(async sym => {
     try {
-      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}` +
+      const urlOn = host => `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}` +
         `?interval=1d&period1=${fromTs}&period2=${toTs}&events=div,split`;
       // Without a timeout, one slow/hanging symbol blocks the whole Promise.all — the
       // function then runs past Vercel's platform-level duration limit and the ENTIRE
@@ -33,13 +33,16 @@ export default async function handler(req, res) {
       // resolved fine. A per-symbol timeout lets a single straggler drop out silently
       // (existing catch below) instead of taking the whole batch down with it — this is
       // exactly why some months/symbol-sets fail while smaller ones succeed.
-      const r = await fetch(url, {
+      const get = host => fetch(urlOn(host), {
         headers: {
           "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
           "Accept": "application/json",
         },
         signal: AbortSignal.timeout(6000),
       });
+      // 超时/限流/5xx 换 query2 再试一次；404 是代码不存在，不重试
+      let r = await get("query1").catch(() => null);
+      if (!r || (!r.ok && r.status !== 404)) r = await get("query2");
       if (!r.ok) return;
       const data = await r.json();
       const chart = data?.chart?.result?.[0];
@@ -94,6 +97,8 @@ export default async function handler(req, res) {
     } catch (_) {}
   }));
 
-  res.setHeader("Cache-Control", "s-maxage=1800, stale-while-revalidate=3600");
+  // 有 symbol 没拿到时只短暂缓存：否则一次偶发失败会被 CDN 固定住半小时以上
+  const complete = syms.every(s => results[s]);
+  res.setHeader("Cache-Control", complete ? "s-maxage=1800, stale-while-revalidate=3600" : "s-maxage=60");
   res.json({ results, adjResults, openResults, volumeResults, rangeResults });
 }
