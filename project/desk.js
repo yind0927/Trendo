@@ -18614,7 +18614,7 @@ function rsAdjustGrade(grade, rsResult) {
     { d: "2026-09-17", note: "折旧年限按 MSFT 7/29 的公告补记，当时漏查",
       st: { capex_guide: "clear", semi_orders: "clear", depreciation: "lit", credit_spread: "lit", debt_ratio: 33,
             circular: "lit", good_news_fail: "watch", ai_roi: "watch", fed_rate: 4.00, ipo_window: "lit", capex_breadth: "watch" } },
-    { d: "2026-10-30",
+    { d: "2026-10-30", fix: [["depreciation", "watch", "lit"]],   // 当天补记的，只进变更记录
       st: { capex_guide: "watch", semi_orders: "clear", depreciation: "lit", credit_spread: "lit", debt_ratio: 33,
             circular: "lit", good_news_fail: "watch", ai_roi: "clear", fed_rate: 4.00, ipo_window: "watch", capex_breadth: "lit" } },
   ];
@@ -18937,7 +18937,7 @@ function rsAdjustGrade(grade, rsResult) {
   function cycleCardHTML() {
     const p = cyclePhase();
     const bs = cycBaselineStatus();
-    const recent = (CYCLE_CHECK.log || []).slice(-30).reverse();
+    const recent = cycLogRows(p);
     // 完整度只显示整数，所以向下取整：四舍五入会把 69.6% 显示成 70%，而规则行写的是
     // 「≥70%」——显示值高于实际值会让卡片自相矛盾。
     const pct = v => Math.floor(v * 100);
@@ -19009,7 +19009,7 @@ function rsAdjustGrade(grade, rsResult) {
       ${cycNextHTML(p)}
       <div class="cyc-rule">
         <b>评分</b>：得分 = 已触发权重 ÷ 已核实项满分 × 10。已触发计该档满权，观察中计 1/3 权，
-        未填既不进分子也不进分母。增删判据或改权重会改变口径，所以得分走向一律用<b>当前这套口径</b>重算，不直接比较各版本当时报出的分数。
+        未填既不进分子也不进分母。增删判据或改权重会改变口径，所以得分趋势一律用<b>当前这套口径</b>重算，不直接比较各版本当时报出的分数。
         <br><b>权重按决定性划分</b>（这条亮起对定位周期的信息量，与信号早晚无关）：
         <b>T1 · 3 分</b> 决定性，单独亮起即可定位周期 ·
         <b>T2 · 2 分</b> 结构性，资金来源与产出回报 ·
@@ -19059,13 +19059,13 @@ function rsAdjustGrade(grade, rsResult) {
             <span class="cyc-group-w">权重 ${CYCLE_TIER_W[t]} 分 · ${group.length} 条</span>
           </div>${group.map(cycItemHTML).join("")}`;
       }).join("")}</div>
-      ${recent.length ? `<details class="cyc-log"><summary>变更记录 · ${
-          (CYCLE_CHECK.log || []).length > recent.length ? "最近 " : ""}${recent.length} 条</summary>
+      ${recent.length ? `<details class="cyc-log"><summary>变更记录 · ${recent[recent.length - 1].day} 至今 ${recent.length} 条</summary>
         <div class="cyc-log-body">${recent.map(l => {
+          if (l.first) return `<div class="cyc-log-row"><i>${l.day}</i><span>首轮核实</span><b>${l.first} 条判据建立读数</b></div>`;
           const it = CYCLE_ITEMS.find(x => x.id === l.id);
-          return `<div class="cyc-log-row"><i>${cycTsDay(l.ts)}</i>
-            <span>${l.id === "_phase" ? "阶段确认" : (it ? it.short || it.zh : cycEsc(l.id))}${
-              l.src ? `<u>${l.src === "me" ? "手动" : "基线"}</u>` : ""}</span><b>${cycChgTxt(it, l.from, l.to, l.fv, l.tv)}</b></div>`;
+          const tag = { me: "手动", base: "基线", fix: "补记" }[l.src];
+          return `<div class="cyc-log-row"><i>${l.day}</i>
+            <span>${l.id === "_phase" ? "阶段确认" : it.short || it.zh}${tag ? `<u>${tag}</u>` : ""}</span><b>${cycChgTxt(it, l.from, l.to, l.fv, l.tv)}</b></div>`;
         }).join("")}</div></details>` : ""}
     </details>`;
   }
@@ -19349,9 +19349,9 @@ function rsAdjustGrade(grade, rsResult) {
     const rounds = [...CYCLE_ROUNDS, { d: CYCLE_BASELINE.date, st: latest }]
       .filter(x => x.d <= today)
       .map(x => {
-        const st = {}, v = {};
+        const st = {}, v = {};   // fix 一并带上，变更记录要用
         CYCLE_ITEMS.forEach(it => { if (it.auto) return; st[it.id] = val(it, x.st[it.id]); if (it.num) v[it.id] = x.st[it.id]; });
-        return { d: x.d, note: x.note, st, v };
+        return { d: x.d, note: x.note, fix: x.fix || [], st, v };
       });
     const br = d => d === today ? _cycBreadth.state
       : !_cycRes ? "unset" : (_cycBreadthMemo[d] = _cycBreadthMemo[d] || cycBreadth(_cycRes, d).state);
@@ -19396,7 +19396,35 @@ function rsAdjustGrade(grade, rsResult) {
         return { it, txt: cycChgTxt(it, a, b, fv, tv), pt };
       }).filter(Boolean);
     });
-    return { pts, rows: rows.reverse(), today };
+    return { pts, rows: rows.reverse(), today, rounds };
+  }
+
+  // 变更记录：从第一轮核实（CYCLE_ROUNDS[0]）起的完整记录，新 → 旧。
+  // 基线变更直接由各轮读数推出、日期取核实日——本机日志只从装上那一版才开始记，日期也是
+  // 「哪天打开的」，每台设备都不一样。本机日志里只取推不出来的部分：手动改动与阶段确认。
+  function cycLogRows(p) {
+    const { rounds } = cycTrend(p);
+    if (!rounds.length) return [];
+    const num = id => (CYCLE_ITEMS.find(i => i.id === id) || {}).num;
+    const out = [], seen = new Set(), key = l => [l.id, l.from, l.to].join("|");
+    rounds.forEach((x, i) => {
+      const q = rounds[i - 1];
+      if (!q) { out.push({ day: x.d, first: Object.keys(x.st).length }); return; }
+      x.fix.forEach(([id, from, to]) => out.push({ day: x.d, id, from, to, src: "fix" }));
+      CYCLE_ITEMS.forEach(it => {
+        if (it.auto) return;
+        const from = q.st[it.id], to = x.st[it.id], fv = q.v[it.id], tv = x.v[it.id];
+        if (from !== to || (num(it.id) && fv !== tv)) out.push({ day: x.d, id: it.id, from, to, fv, tv, src: "base" });
+      });
+    });
+    out.forEach(l => { if (l.id) seen.add(key(l)); });
+    (CYCLE_CHECK.log || []).forEach(l => {
+      const day = cycTsDay(l.ts);
+      if (day < rounds[0].d || (l.id !== "_phase" && !CYCLE_ITEMS.some(i => i.id === l.id))) return;
+      if (l.src !== "me" && seen.has(key(l))) return;      // 就是上面那条基线变更在本机的落账
+      out.push({ ...l, day });
+    });
+    return out.map((l, i) => ({ l, i })).sort((a, b) => b.l.day.localeCompare(a.l.day) || b.i - a.i).map(x => x.l);
   }
 
   function cycHistHTML(p) {
@@ -19426,7 +19454,7 @@ function rsAdjustGrade(grade, rsResult) {
       </div>` : "";
     const H = (CYCLE_CHECK.history || []).slice(-30).reverse();
     return `<div class="cyc-trend">
-      <div class="cyc-next-lbl"><span class="cyc-defs-tick"></span>得分走向 · SCORE TREND
+      <div class="cyc-next-lbl"><span class="cyc-defs-tick"></span>得分趋势 Score Trend
         <em>${first.d} → 今天：${fx10(first.r)} → ${fx10(now.r)}（${cycSgn(d) || "0.00"}）</em></div>
       ${chart}
       <div class="cyc-tr-rows">${rows.map((x, i) => {
