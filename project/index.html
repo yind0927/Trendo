@@ -5802,15 +5802,77 @@
     .hld-row:hover { background: transparent; }
   }
 
-  /* ---- Splash screen ---- */
+  /* ---- 启动页：平台布局线框 + 品牌标 ----
+     位置与尺寸照真实 Dashboard 量出来的，淡出时内容正好落在线框的位置上。
+     至少显示 2 秒，且要等 desk.js 跑完才退场（见 #splash-screen 后面的脚本）。 */
   #splash-screen {
-    position: fixed; inset: 0; z-index: 9999;
+    position: fixed; inset: 0; z-index: 9999; overflow: hidden;
     background: var(--bg-0);
     display: flex; align-items: center; justify-content: center;
-    flex-direction: column;
-    animation: splashOut 0.35s ease 0.8s forwards;
-    pointer-events: none;
+    transition: opacity .3s ease;
   }
+  #splash-screen.out { opacity: 0; pointer-events: none; }
+  .sk-wire {
+    position: absolute; inset: 0;
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 90px, #000 270px);
+    mask-image: radial-gradient(circle at 50% 50%, transparent 90px, #000 270px);
+    animation: skBreath 1.8s ease-in-out infinite;
+  }
+  @keyframes skBreath { 0%, 100% { opacity: .95; } 50% { opacity: .6; } }
+  .sk-wire i { display: block; border-radius: 4px; background: var(--bg-3); }
+  .sk-side { display: none; }
+  .sk-top { height: 68px; padding: 0 18px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+  .sk-top i:nth-child(1) { width: 40px; height: 40px; border-radius: 11px; }
+  .sk-top i:nth-child(2) { width: 92px; height: 12px; }
+  .sk-top i:nth-child(3) { width: 34px; height: 30px; border-radius: 7px; margin-left: auto; }
+  .sk-tape { height: 34px; border-bottom: 1px solid var(--line); }
+  .sk-main { padding: 12px 12px 0; }
+  .sk-title { width: 132px; height: 20px; margin: 5px 0 32px; }
+  .sk-lab { width: 96px; height: 10px; margin-bottom: 26px; }
+  .sk-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sk-c { height: 121px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg-1); padding: 18px 16px; }
+  .sk-c i:nth-child(1) { width: 44%; height: 8px; margin-bottom: 16px; }
+  .sk-c i:nth-child(2) { width: 66%; height: 18px; }
+  .sk-c:first-child { grid-column: 1 / -1; }
+  .sk-c:first-child i { max-width: 170px; }
+  .sk-list { margin-top: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg-1); }
+  .sk-row { height: 52px; padding: 0 16px; display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); }
+  .sk-row:first-child { border-top: 0; }
+  .sk-row i { height: 9px; flex: 1; max-width: 90px; }
+  .sk-row i:nth-child(1) { flex: 0 0 28px; height: 28px; border-radius: 8px; }
+  .sk-row i:nth-child(3) { margin-left: auto; }
+  .sk-row i:nth-child(n+4) { display: none; }
+  .sk-nav {
+    position: absolute; left: 28px; right: 28px; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); height: 72px;
+    border: 1px solid var(--line-strong); border-radius: 999px; background: var(--bg-1);
+    display: flex; align-items: center; justify-content: space-around; padding: 0 14px;
+  }
+  .sk-nav i { width: 24px; height: 24px; border-radius: 7px; }
+  @media (min-width: 769px) {
+    .sk-nav { display: none; }
+    .sk-main { padding: 20px 32px 0; }
+    .sk-title { margin: 5px 0 36px; }
+    .sk-cards { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .sk-c { height: 136px; padding: 20px 18px; }
+    .sk-c:first-child { grid-column: span 2; }
+    .sk-row i:nth-child(n+4) { display: block; }
+  }
+  @media (min-width: 1025px) {
+    .sk-wire { padding-left: var(--sb-w); }
+    .sk-side {
+      display: block; position: absolute; left: 0; top: 0; bottom: 0; width: var(--sb-w); overflow: hidden;
+      border-right: 1px solid var(--line); background: var(--bg-1);
+    }
+    .sk-side > i:first-child { width: 40px; height: 40px; border-radius: 11px; margin: 17px 14px 34px; }
+    .sk-side > i:nth-child(n+2) { height: 14px; width: 118px; margin: 0 0 24px 20px; }
+    body[data-sb="collapsed"] .sk-side > i:first-child { width: 32px; height: 32px; }
+    body[data-sb="collapsed"] .sk-side > i:nth-child(n+2) { width: 20px; }
+    .sk-top { height: 55px; justify-content: flex-end; padding: 0 24px; }
+    .sk-top i:nth-child(1) { display: none; }
+    .sk-top i:nth-child(2) { width: 280px; height: 32px; border-radius: 8px; margin: 0 auto; }
+    .sk-top i:nth-child(3) { width: 128px; margin: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { .sk-wire, .splash-brand { animation: none; } }
   /* Demo mode banner */
   #demo-banner {
     position: fixed; top: 0; left: 0; right: 0; z-index: 9999;
@@ -5828,6 +5890,7 @@
     0%, 100% { opacity: 1; } 50% { opacity: 0.3; }
   }
   .splash-brand {
+    position: relative;
     display: flex; flex-direction: column; align-items: center; gap: 10px;
     animation: splashIn 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
   }
@@ -5841,10 +5904,6 @@
   @keyframes splashIn {
     from { opacity: 0; transform: scale(0.78) translateY(8px); }
     to   { opacity: 1; transform: scale(1) translateY(0); }
-  }
-  @keyframes splashOut {
-    from { opacity: 1; }
-    to   { opacity: 0; }
   }
   /* ---- 键盘焦点环（放在样式表最后）---- */
   /* 此前全站只有一个选择器写了 focus-visible，而 .form-input / .form-row input:focus
@@ -5936,8 +5995,20 @@
 </head>
 <body data-density="medium" data-font="geist" data-theme="dark">
 
-<!-- Splash screen — auto-dismisses after ~1.2s -->
+<!-- 启动页：布局线框 + 品牌标，至少 2 秒且等 desk.js 就绪后淡出 -->
 <div id="splash-screen" aria-hidden="true">
+  <div class="sk-wire">
+    <div class="sk-side"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="sk-top"><i></i><i></i><i></i></div>
+    <div class="sk-tape"></div>
+    <div class="sk-main">
+      <i class="sk-title"></i>
+      <i class="sk-lab"></i>
+      <div class="sk-cards"><div class="sk-c"><i></i><i></i></div><div class="sk-c"><i></i><i></i></div><div class="sk-c"><i></i><i></i></div><div class="sk-c"><i></i><i></i></div><div class="sk-c"><i></i><i></i></div></div>
+      <div class="sk-list"><div class="sk-row"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="sk-row"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="sk-row"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="sk-row"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="sk-row"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="sk-row"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="sk-row"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="sk-row"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    </div>
+    <div class="sk-nav"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
   <div class="splash-brand">
     <div class="splash-wm">
       <svg width="88" height="88" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -5957,8 +6028,23 @@
 </div>
 <script>
   (function(){
-    var sp = document.getElementById("splash-screen");
-    if (sp) setTimeout(function(){ sp.remove(); }, 1200);
+    // 主题、强调色、侧栏宽度先于脚本应用，否则浅色主题下启动页会先闪一屏深色
+    try {
+      var t = localStorage.getItem("trendo_ui_theme"), h = localStorage.getItem("trendo_ui_hue");
+      if (t) document.body.dataset.theme = t;
+      if (h) document.documentElement.style.setProperty("--accent-h", h);
+      if (localStorage.getItem("trendo_sb_collapsed") === "1") document.body.setAttribute("data-sb", "collapsed");
+    } catch (e) {}
+    var sp = document.getElementById("splash-screen"), min = false, ready = false;
+    function out(){
+      if (!sp) return;
+      var el = sp; sp = null;
+      el.classList.add("out");
+      setTimeout(function(){ el.remove(); }, 320);
+    }
+    window._trReady = function(){ ready = true; if (min) out(); };   // desk.js 末尾调用
+    setTimeout(function(){ min = true; if (ready) out(); }, 1700);   // 1.7s + 0.3s 淡出 = 2s
+    setTimeout(out, 10000);   // 兜底：脚本加载失败也不能一直盖着
   })();
 </script>
 
@@ -6231,7 +6317,7 @@
   <section class="panel">
     <div class="panel-head">
       <div class="panel-title">
-        <button class="tab active" data-tab="open">Open <span class="c" id="c-open">15</span></button>
+        <button class="tab active" data-tab="open">Open <span class="c" id="c-open">0</span></button>
         <button class="tab" data-tab="closed">Closed <span class="c" id="c-closed">0</span></button>
       </div>
       <div class="filters" id="filters-open">
@@ -6257,128 +6343,8 @@
     <div style="overflow-x:auto;">
       <table class="holdings" id="holdings">
         <colgroup id="holdings-colgroup"></colgroup>
-        <thead><tr id="thead-row"><th class=" " data-col="tk">Ticker</th><th class=" " data-col="setup">Setup</th><th class=" " data-col="entry">建仓</th><th class="right " data-col="days">持仓</th><th class="right " data-col="cost">成本</th><th class="right " data-col="last">最新</th><th class=" " data-col="spark">24h</th><th class="right " data-col="size">仓位%</th><th class="right " data-col="stop">止损</th><th class="right " data-col="target">目标</th><th class="right sorted" data-col="pnld">浮盈亏 $</th><th class="right " data-col="pnlp">浮盈亏 %</th><th class="right " data-col="rmult">R</th><th class=" " data-col="status">状态</th></tr></thead>
-        <tbody id="tbody"><tr class="" data-sym="META"><td class="ticker"><div class="tk">
-          <div class="avatar ">META</div>
-          <div class="meta"><div class="sym">META</div><div class="nm">Meta Platforms</div></div>
-        </div></td><td><span class="setup-chip">EP Breakout</span></td><td class="num muted" style="font-size:11.5px">Mar 18</td><td class="right num muted" style="font-size:11.5px">34d</td><td class="right num muted">$512.30</td><td class="right num" style="font-weight:600">$614.80</td><td class="spark-cell"><svg class="spark" width="72" height="22"><path d="M0.0 20.0 L3.1 19.2 L6.3 18.9 L9.4 18.4 L12.5 18.0 L15.7 16.9 L18.8 15.7 L21.9 15.1 L25.0 14.5 L28.2 13.6 L31.3 12.8 L34.4 12.3 L37.6 11.0 L40.7 9.8 L43.8 9.5 L47.0 9.2 L50.1 8.8 L53.2 8.5 L56.3 7.6 L59.5 6.9 L62.6 5.8 L65.7 4.6 L68.9 3.9 L72.0 2.0" fill="none" stroke="var(--up)" stroke-width="1.4"></path></svg></td><td class="right"><div class="posbar"><span class="num muted">11.5%</span><div class="bar"><div class="fill" style="width:76.66666666666667%"></div></div></div></td><td class="right num up" style="font-weight:600">+$23,009</td><td class="right num up">+20.01%</td><td class="right num" style="color:var(--down)">$555.00</td><td class="right num" style="color:var(--up)">$640.00</td><td class="right">
-      <div class="rbar">
-        <span class="num down" style="min-width:46px;display:inline-block;text-align:right">−2.40R</span>
-        <div class="track"><div class="zero"></div><div class="fill neg" style="left:0%;width:33.33333333333333%"></div></div>
-      </div>
-    </td><td><span class="status target"><span class="dot"></span>接近目标</span></td></tr><tr class="" data-sym="BTC"><td class="ticker"><div class="tk">
-          <div class="avatar crypto">BTC</div>
-          <div class="meta"><div class="sym">BTC</div><div class="nm">Bitcoin</div></div>
-        </div></td><td><span class="setup-chip">Breakout</span></td><td class="num muted" style="font-size:11.5px">Mar 15</td><td class="right num muted" style="font-size:11.5px">37d</td><td class="right num muted">$68,400</td><td class="right num" style="font-weight:600">$76,820</td><td class="spark-cell"><svg class="spark" width="72" height="22"><path d="M0.0 20.0 L3.1 19.4 L6.3 18.3 L9.4 17.7 L12.5 17.6 L15.7 16.8 L18.8 16.3 L21.9 15.1 L25.0 13.8 L28.2 12.4 L31.3 10.9 L34.4 11.0 L37.6 10.2 L40.7 8.9 L43.8 8.2 L47.0 7.4 L50.1 7.3 L53.2 6.3 L56.3 5.7 L59.5 4.2 L62.6 4.3 L65.7 3.4 L68.9 2.0 L72.0 4.6" fill="none" stroke="var(--up)" stroke-width="1.4"></path></svg></td><td class="right"><div class="posbar"><span class="num muted">12.0%</span><div class="bar"><div class="fill" style="width:80%"></div></div></div></td><td class="right num up" style="font-weight:600">+$14,772</td><td class="right num up">+12.31%</td><td class="right num" style="color:var(--down)">$71,500</td><td class="right num" style="color:var(--up)">$88,000</td><td class="right">
-      <div class="rbar">
-        <span class="num down" style="min-width:46px;display:inline-block;text-align:right">−2.72R</span>
-        <div class="track"><div class="zero"></div><div class="fill neg" style="left:0%;width:33.33333333333333%"></div></div>
-      </div>
-    </td><td><span class="status ok"><span class="dot"></span>正常持有</span></td></tr><tr class="" data-sym="NVDA"><td class="ticker"><div class="tk">
-          <div class="avatar ">NVDA</div>
-          <div class="meta"><div class="sym">NVDA</div><div class="nm">NVIDIA Corp</div></div>
-        </div></td><td><span class="setup-chip">EP Breakout</span></td><td class="num muted" style="font-size:11.5px">Apr 08</td><td class="right num muted" style="font-size:11.5px">13d</td><td class="right num muted">$842.40</td><td class="right num" style="font-weight:600">$918.20</td><td class="spark-cell"><svg class="spark" width="72" height="22"><path d="M0.0 20.0 L3.1 19.7 L6.3 18.0 L9.4 17.1 L12.5 17.3 L15.7 15.8 L18.8 15.2 L21.9 15.1 L25.0 15.3 L28.2 14.2 L31.3 14.5 L34.4 14.2 L37.6 13.5 L40.7 13.9 L43.8 12.4 L47.0 11.9 L50.1 11.0 L53.2 9.1 L56.3 7.6 L59.5 8.0 L62.6 7.9 L65.7 8.0 L68.9 6.3 L72.0 2.0" fill="none" stroke="var(--up)" stroke-width="1.4"></path></svg></td><td class="right"><div class="posbar"><span class="num muted">14.2%</span><div class="bar"><div class="fill" style="width:94.66666666666667%"></div></div></div></td><td class="right num up" style="font-weight:600">+$12,777</td><td class="right num up">+9.00%</td><td class="right num" style="color:var(--down)">$868.00</td><td class="right num" style="color:var(--up)">$1,020</td><td class="right">
-      <div class="rbar">
-        <span class="num down" style="min-width:46px;display:inline-block;text-align:right">−2.96R</span>
-        <div class="track"><div class="zero"></div><div class="fill neg" style="left:0%;width:33.33333333333333%"></div></div>
-      </div>
-    </td><td><span class="status ok"><span class="dot"></span>正常持有</span></td></tr><tr class="" data-sym="SOL"><td class="ticker"><div class="tk">
-          <div class="avatar crypto">SOL</div>
-          <div class="meta"><div class="sym">SOL</div><div class="nm">Solana</div></div>
-        </div></td><td><span class="setup-chip">EP Breakout</span></td><td class="num muted" style="font-size:11.5px">Apr 09</td><td class="right num muted" style="font-size:11.5px">12d</td><td class="right num muted">$158.00</td><td class="right num" style="font-weight:600">$192.40</td><td class="spark-cell"><svg class="spark" width="72" height="22"><path d="M0.0 20.0 L3.1 19.1 L6.3 18.5 L9.4 18.2 L12.5 17.7 L15.7 16.7 L18.8 16.1 L21.9 15.3 L25.0 14.5 L28.2 13.6 L31.3 12.4 L34.4 11.8 L37.6 11.2 L40.7 10.1 L43.8 9.5 L47.0 8.4 L50.1 7.5 L53.2 7.0 L56.3 6.3 L59.5 5.1 L62.6 4.6 L65.7 3.5 L68.9 2.4 L72.0 2.0" fill="none" stroke="var(--up)" stroke-width="1.4"></path></svg></td><td class="right"><div class="posbar"><span class="num muted">4.5%</span><div class="bar"><div class="fill" style="width:30%"></div></div></div></td><td class="right num up" style="font-weight:600">+$9,797</td><td class="right num up">+21.77%</td><td class="right num" style="color:var(--down)">$172.00</td><td class="right num" style="color:var(--up)">$220.00</td><td class="right">
-      <div class="rbar">
-        <span class="num down" style="min-width:46px;display:inline-block;text-align:right">−2.46R</span>
-        <div class="track"><div class="zero"></div><div class="fill neg" style="left:0%;width:33.33333333333333%"></div></div>
-      </div>
-    </td><td><span class="status target"><span class="dot"></span>接近目标</span></td></tr><tr class="" data-sym="PLTR"><td class="ticker"><div class="tk">
-          <div class="avatar ">PLTR</div>
-          <div class="meta"><div class="sym">PLTR</div><div class="nm">Palantir</div></div>
-        </div></td><td><span class="setup-chip">VCP</span></td><td class="num muted" style="font-size:11.5px">Mar 25</td><td class="right num muted" style="font-size:11.5px">27d</td><td class="right num muted">$28.40</td><td class="right num" style="font-weight:600">$32.10</td><td class="spark-cell"><svg class="spark" width="72" height="22"><path d="M0.0 20.0 L3.1 18.4 L6.3 17.7 L9.4 16.2 L12.5 16.3 L15.7 14.8 L18.8 14.0 L21.9 12.5 L25.0 11.4 L28.2 10.5 L31.3 10.2 L34.4 9.7 L37.6 8.8 L40.7 8.4 L43.8 8.2 L47.0 6.6 L50.1 6.0 L53.2 4.9 L56.3 4.8 L59.5 4.5 L62.6 4.3 L65.7 3.5 L68.9 2.0 L72.0 2.6" fill="none" stroke="var(--up)" stroke-width="1.4"></path></svg></td><td class="right"><div class="posbar"><span class="num muted">5.5%</span><div class="bar"><div class="fill" style="width:36.666666666666664%"></div></div></div></td><td class="right num up" style="font-weight:600">+$7,165</td><td class="right num up">+13.03%</td><td class="right num" style="color:var(--down)">$29.50</td><td class="right num" style="color:var(--up)">$36.00</td><td class="right">
-      <div class="rbar">
-        <span class="num down" style="min-width:46px;display:inline-block;text-align:right">−3.36R</span>
-        <div class="track"><div class="zero"></div><div class="fill neg" style="left:0%;width:33.33333333333333%"></div></div>
-      </div>
-    </td><td><span class="status ok"><span class="dot"></span>正常持有</span></td></tr><tr class="" data-sym="GOOGL"><td class="ticker"><div class="tk">
-          <div class="avatar ">GOOG</div>
-          <div class="meta"><div class="sym">GOOGL</div><div class="nm">Alphabet</div></div>
-        </div></td><td><span class="setup-chip">Base Breakout</span></td><td class="num muted" style="font-size:11.5px">Mar 31</td><td class="right num muted" style="font-size:11.5px">21d</td><td class="right num muted">$162.40</td><td class="right num" style="font-weight:600">$170.80</td><td class="spark-cell"><svg class="spark" width="72" height="22"><path d="M0.0 20.0 L3.1 20.0 L6.3 17.6 L9.4 16.7 L12.5 17.6 L15.7 15.6 L18.8 15.1 L21.9 15.4 L25.0 16.3 L28.2 15.0 L31.3 16.1 L34.4 16.2 L37.6 15.6 L40.7 16.8 L43.8 14.8 L47.0 14.6 L50.1 13.6 L53.2 10.9 L56.3 8.8 L59.5 10.1 L62.6 10.5 L65.7 11.3 L68.9 8.8 L72.0 2.0" fill="none" stroke="var(--up)" stroke-width="1.4"></path></svg></td><td class="right"><div class="posbar"><span class="num muted">7.5%</span><div class="bar"><div class="fill" style="width:50%"></div></div></div></td><td class="right num up" style="font-weight:600">+$3,879</td><td class="right num up">+5.17%</td><td class="right num" style="color:var(--down)">$159.00</td><td class="right num" style="color:var(--up)">$185.00</td><td class="right">
-      <div class="rbar">
-        <span class="num up" style="min-width:46px;display:inline-block;text-align:right">+2.47R</span>
-        <div class="track"><div class="zero"></div><div class="fill " style="left:33.33333333333333%;width:54.901960784313665%"></div></div>
-      </div>
-    </td><td><span class="status ok"><span class="dot"></span>正常持有</span></td></tr><tr class="" data-sym="CRWD"><td class="ticker"><div class="tk">
-          <div class="avatar ">CRWD</div>
-          <div class="meta"><div class="sym">CRWD</div><div class="nm">CrowdStrike</div></div>
-        </div></td><td><span class="setup-chip">Pullback</span></td><td class="num muted" style="font-size:11.5px">Apr 10</td><td class="right num muted" style="font-size:11.5px">11d</td><td class="right num muted">$342.00</td><td class="right num" style="font-weight:600">$358.40</td><td class="spark-cell"><svg class="spark" width="72" height="22"><path d="M0.0 17.3 L3.1 18.3 L6.3 19.2 L9.4 20.0 L12.5 18.3 L15.7 19.4 L18.8 18.1 L21.9 16.2 L25.0 16.4 L28.2 14.2 L31.3 12.7 L34.4 13.6 L37.6 14.5 L40.7 12.3 L43.8 13.4 L47.0 14.8 L50.1 13.2 L53.2 12.4 L56.3 9.8 L59.5 8.4 L62.6 5.9 L65.7 6.9 L68.9 7.8 L72.0 2.0" fill="none" stroke="var(--up)" stroke-width="1.4"></path></svg></td><td class="right"><div class="posbar"><span class="num muted">7.0%</span><div class="bar"><div class="fill" style="width:46.666666666666664%"></div></div></div></td><td class="right num up" style="font-weight:600">+$3,357</td><td class="right num up">+4.80%</td><td class="right num" style="color:var(--down)">$335.00</td><td class="right num" style="color:var(--up)">$395.00</td><td class="right">
-      <div class="rbar">
-        <span class="num up" style="min-width:46px;display:inline-block;text-align:right">+2.34R</span>
-        <div class="track"><div class="zero"></div><div class="fill " style="left:33.33333333333333%;width:52.06349206349199%"></div></div>
-      </div>
-    </td><td><span class="status ok"><span class="dot"></span>正常持有</span></td></tr><tr class="" data-sym="ETH"><td class="ticker"><div class="tk">
-          <div class="avatar crypto">ETH</div>
-          <div class="meta"><div class="sym">ETH</div><div class="nm">Ethereum</div></div>
-        </div></td><td><span class="setup-chip">Pullback</span></td><td class="num muted" style="font-size:11.5px">Apr 06</td><td class="right num muted" style="font-size:11.5px">15d</td><td class="right num muted">$3,320</td><td class="right num" style="font-weight:600">$3,485</td><td class="spark-cell"><svg class="spark" width="72" height="22"><path d="M0.0 20.0 L3.1 17.0 L6.3 17.9 L9.4 19.0 L12.5 15.8 L15.7 13.7 L18.8 10.5 L21.9 9.9 L25.0 10.3 L28.2 7.4 L31.3 5.4 L34.4 6.7 L37.6 6.9 L40.7 7.3 L43.8 6.0 L47.0 5.1 L50.1 4.5 L53.2 4.9 L56.3 6.4 L59.5 4.4 L62.6 3.8 L65.7 4.4 L68.9 3.5 L72.0 2.0" fill="none" stroke="var(--up)" stroke-width="1.4"></path></svg></td><td class="right"><div class="posbar"><span class="num muted">6.0%</span><div class="bar"><div class="fill" style="width:40%"></div></div></div></td><td class="right num up" style="font-weight:600">+$2,982</td><td class="right num up">+4.97%</td><td class="right num" style="color:var(--down)">$3,240</td><td class="right num" style="color:var(--up)">$4,100</td><td class="right">
-      <div class="rbar">
-        <span class="num up" style="min-width:46px;display:inline-block;text-align:right">+2.06R</span>
-        <div class="track"><div class="zero"></div><div class="fill " style="left:33.33333333333333%;width:45.83333333333333%"></div></div>
-      </div>
-    </td><td><span class="status ok"><span class="dot"></span>正常持有</span></td></tr><tr class="" data-sym="HOOD"><td class="ticker"><div class="tk">
-          <div class="avatar ">HOOD</div>
-          <div class="meta"><div class="sym">HOOD</div><div class="nm">Robinhood Markets</div></div>
-        </div></td><td><span class="setup-chip">EP Breakout</span></td><td class="num muted" style="font-size:11.5px">Apr 12</td><td class="right num muted" style="font-size:11.5px">9d</td><td class="right num muted">$22.10</td><td class="right num" style="font-weight:600">$23.40</td><td class="spark-cell"><svg class="spark" width="72" height="22"><path d="M0.0 19.1 L3.1 19.1 L6.3 19.8 L9.4 20.0 L12.5 19.5 L15.7 19.1 L18.8 19.2 L21.9 20.0 L25.0 20.0 L28.2 18.5 L31.3 17.6 L34.4 17.9 L37.6 18.8 L40.7 18.6 L43.8 17.6 L47.0 16.7 L50.1 14.7 L53.2 12.9 L56.3 11.3 L59.5 10.5 L62.6 10.4 L65.7 11.3 L68.9 9.7 L72.0 2.0" fill="none" stroke="var(--up)" stroke-width="1.4"></path></svg></td><td class="right"><div class="posbar"><span class="num muted">3.5%</span><div class="bar"><div class="fill" style="width:23.333333333333332%"></div></div></div></td><td class="right num up" style="font-weight:600">+$2,059</td><td class="right num up">+5.88%</td><td class="right num" style="color:var(--down)">$21.40</td><td class="right num" style="color:var(--up)">$27.50</td><td class="right">
-      <div class="rbar">
-        <span class="num up" style="min-width:46px;display:inline-block;text-align:right">+1.86R</span>
-        <div class="track"><div class="zero"></div><div class="fill " style="left:33.33333333333333%;width:41.26984126984101%"></div></div>
-      </div>
-    </td><td><span class="status ok"><span class="dot"></span>正常持有</span></td></tr><tr class="" data-sym="COIN"><td class="ticker"><div class="tk">
-          <div class="avatar ">COIN</div>
-          <div class="meta"><div class="sym">COIN</div><div class="nm">Coinbase Global</div></div>
-        </div></td><td><span class="setup-chip">Momentum</span></td><td class="num muted" style="font-size:11.5px">Apr 05</td><td class="right num muted" style="font-size:11.5px">16d</td><td class="right num muted">$238.00</td><td class="right num" style="font-weight:600">$245.30</td><td class="spark-cell"><svg class="spark" width="72" height="22"><path d="M0.0 14.9 L3.1 16.7 L6.3 18.5 L9.4 20.0 L12.5 17.9 L15.7 20.0 L18.8 18.4 L21.9 16.0 L25.0 16.8 L28.2 14.0 L31.3 12.3 L34.4 14.0 L37.6 15.6 L40.7 12.8 L43.8 14.9 L47.0 17.3 L50.1 15.4 L53.2 14.5 L56.3 11.3 L59.5 9.7 L62.6 6.4 L65.7 8.2 L68.9 9.9 L72.0 2.0" fill="none" stroke="var(--up)" stroke-width="1.4"></path></svg></td><td class="right"><div class="posbar"><span class="num muted">5.0%</span><div class="bar"><div class="fill" style="width:33.33333333333333%"></div></div></div></td><td class="right num up" style="font-weight:600">+$1,534</td><td class="right num up">+3.07%</td><td class="right num" style="color:var(--down)">$232.00</td><td class="right num" style="color:var(--up)">$280.00</td><td class="right">
-      <div class="rbar">
-        <span class="num up" style="min-width:46px;display:inline-block;text-align:right">+1.22R</span>
-        <div class="track"><div class="zero"></div><div class="fill " style="left:33.33333333333333%;width:27.037037037037077%"></div></div>
-      </div>
-    </td><td><span class="status warn"><span class="dot"></span>接近止损</span></td></tr><tr class="" data-sym="AMD"><td class="ticker"><div class="tk">
-          <div class="avatar ">AMD</div>
-          <div class="meta"><div class="sym">AMD</div><div class="nm">Advanced Micro Devices</div></div>
-        </div></td><td><span class="setup-chip">Base Breakout</span></td><td class="num muted" style="font-size:11.5px">Apr 14</td><td class="right num muted" style="font-size:11.5px">7d</td><td class="right num muted">$178.50</td><td class="right num" style="font-weight:600">$181.20</td><td class="spark-cell"><svg class="spark" width="72" height="22"><path d="M0.0 20.0 L3.1 18.9 L6.3 15.3 L9.4 16.8 L12.5 18.6 L15.7 18.2 L18.8 15.2 L21.9 11.4 L25.0 14.2 L28.2 10.4 L31.3 10.8 L34.4 14.0 L37.6 10.2 L40.7 7.6 L43.8 5.2 L47.0 6.3 L50.1 4.6 L53.2 2.0 L56.3 2.9 L59.5 3.2 L62.6 2.7 L65.7 2.5 L68.9 2.8 L72.0 12.5" fill="none" stroke="var(--up)" stroke-width="1.4"></path></svg></td><td class="right"><div class="posbar"><span class="num muted">6.5%</span><div class="bar"><div class="fill" style="width:43.333333333333336%"></div></div></div></td><td class="right num up" style="font-weight:600">+$983</td><td class="right num up">+1.51%</td><td class="right num" style="color:var(--down)">$172.00</td><td class="right num" style="color:var(--up)">$210.00</td><td class="right">
-      <div class="rbar">
-        <span class="num up" style="min-width:46px;display:inline-block;text-align:right">+0.42R</span>
-        <div class="track"><div class="zero"></div><div class="fill " style="left:33.33333333333333%;width:9.230769230769193%"></div></div>
-      </div>
-    </td><td><span class="status ok"><span class="dot"></span>正常持有</span></td></tr><tr class="" data-sym="LINK"><td class="ticker"><div class="tk">
-          <div class="avatar crypto">LIN</div>
-          <div class="meta"><div class="sym">LINK</div><div class="nm">Chainlink</div></div>
-        </div></td><td><span class="setup-chip">VCP</span></td><td class="num muted" style="font-size:11.5px">Apr 11</td><td class="right num muted" style="font-size:11.5px">10d</td><td class="right num muted">$18.40</td><td class="right num" style="font-weight:600">$17.20</td><td class="spark-cell"><svg class="spark" width="72" height="22"><path d="M0.0 2.0 L3.1 2.3 L6.3 3.9 L9.4 6.1 L12.5 7.9 L15.7 8.2 L18.8 9.3 L21.9 10.1 L25.0 10.9 L28.2 11.1 L31.3 10.5 L34.4 12.1 L37.6 13.6 L40.7 13.3 L43.8 14.5 L47.0 14.3 L50.1 14.6 L53.2 16.3 L56.3 17.3 L59.5 16.8 L62.6 18.4 L65.7 18.3 L68.9 17.8 L72.0 20.0" fill="none" stroke="var(--down)" stroke-width="1.4"></path></svg></td><td class="right"><div class="posbar"><span class="num muted">1.8%</span><div class="bar"><div class="fill" style="width:12.000000000000002%"></div></div></div></td><td class="right num down" style="font-weight:600">−$1,174</td><td class="right num down">−6.52%</td><td class="right num" style="color:var(--down)">$16.90</td><td class="right num" style="color:var(--up)">$24.50</td><td class="right">
-      <div class="rbar">
-        <span class="num down" style="min-width:46px;display:inline-block;text-align:right">−0.80R</span>
-        <div class="track"><div class="zero"></div><div class="fill neg" style="left:15.555555555555568%;width:17.777777777777764%"></div></div>
-      </div>
-    </td><td><span class="status warn"><span class="dot"></span>接近止损</span></td></tr><tr class="" data-sym="TSLA"><td class="ticker"><div class="tk">
-          <div class="avatar ">TSLA</div>
-          <div class="meta"><div class="sym">TSLA</div><div class="nm">Tesla Inc</div></div>
-        </div></td><td><span class="setup-chip">Pullback</span></td><td class="num muted" style="font-size:11.5px">Apr 02</td><td class="right num muted" style="font-size:11.5px">19d</td><td class="right num muted">$262.10</td><td class="right num" style="font-weight:600">$254.80</td><td class="spark-cell"><svg class="spark" width="72" height="22"><path d="M0.0 4.7 L3.1 6.4 L6.3 6.1 L9.4 4.7 L12.5 3.4 L15.7 6.2 L18.8 6.0 L21.9 7.2 L25.0 5.1 L28.2 5.6 L31.3 5.8 L34.4 7.0 L37.6 5.1 L40.7 4.5 L43.8 2.0 L47.0 4.5 L50.1 7.0 L53.2 10.2 L56.3 8.6 L59.5 9.1 L62.6 12.0 L65.7 14.4 L68.9 17.8 L72.0 20.0" fill="none" stroke="var(--down)" stroke-width="1.4"></path></svg></td><td class="right"><div class="posbar"><span class="num muted">8.0%</span><div class="bar"><div class="fill" style="width:53.333333333333336%"></div></div></div></td><td class="right num down" style="font-weight:600">−$2,228</td><td class="right num down">−2.79%</td><td class="right num" style="color:var(--down)">$248.50</td><td class="right num" style="color:var(--up)">$298.00</td><td class="right">
-      <div class="rbar">
-        <span class="num down" style="min-width:46px;display:inline-block;text-align:right">−0.54R</span>
-        <div class="track"><div class="zero"></div><div class="fill neg" style="left:21.405228758169937%;width:11.928104575163395%"></div></div>
-      </div>
-    </td><td><span class="status warn"><span class="dot"></span>接近止损</span></td></tr><tr class="" data-sym="AVAX"><td class="ticker"><div class="tk">
-          <div class="avatar crypto">AVA</div>
-          <div class="meta"><div class="sym">AVAX</div><div class="nm">Avalanche</div></div>
-        </div></td><td><span class="setup-chip">Reversal</span></td><td class="num muted" style="font-size:11.5px">Mar 28</td><td class="right num muted" style="font-size:11.5px">24d</td><td class="right num muted">$42.10</td><td class="right num" style="font-weight:600">$35.60</td><td class="spark-cell"><svg class="spark" width="72" height="22"><path d="M0.0 2.0 L3.1 2.8 L6.3 3.5 L9.4 4.0 L12.5 4.3 L15.7 4.4 L18.8 5.0 L21.9 6.5 L25.0 7.0 L28.2 7.2 L31.3 8.0 L34.4 9.3 L37.6 10.8 L40.7 11.4 L43.8 11.9 L47.0 12.8 L50.1 13.1 L53.2 13.4 L56.3 14.2 L59.5 14.9 L62.6 15.1 L65.7 15.5 L68.9 16.9 L72.0 20.0" fill="none" stroke="var(--down)" stroke-width="1.4"></path></svg></td><td class="right"><div class="posbar"><span class="num muted">2.0%</span><div class="bar"><div class="fill" style="width:13.333333333333334%"></div></div></div></td><td class="right num down" style="font-weight:600">−$3,088</td><td class="right num down">−15.44%</td><td class="right num" style="color:var(--down)">$35.40</td><td class="right num" style="color:var(--up)">$58.00</td><td class="right">
-      <div class="rbar">
-        <span class="num down" style="min-width:46px;display:inline-block;text-align:right">−0.97R</span>
-        <div class="track"><div class="zero"></div><div class="fill neg" style="left:11.77446102819238%;width:21.55887230514095%"></div></div>
-      </div>
-    </td><td><span class="status danger"><span class="dot"></span>计划失效</span></td></tr><tr class="" data-sym="SMCI"><td class="ticker"><div class="tk">
-          <div class="avatar ">SMCI</div>
-          <div class="meta"><div class="sym">SMCI</div><div class="nm">Super Micro Computer</div></div>
-        </div></td><td><span class="setup-chip">Momentum</span></td><td class="num muted" style="font-size:11.5px">Apr 01</td><td class="right num muted" style="font-size:11.5px">20d</td><td class="right num muted">$48.20</td><td class="right num" style="font-weight:600">$41.60</td><td class="spark-cell"><svg class="spark" width="72" height="22"><path d="M0.0 2.0 L3.1 2.8 L6.3 3.0 L9.4 3.6 L12.5 3.8 L15.7 5.2 L18.8 6.6 L21.9 7.4 L25.0 8.7 L28.2 9.4 L31.3 9.4 L34.4 10.4 L37.6 11.4 L40.7 12.1 L43.8 13.2 L47.0 13.3 L50.1 13.7 L53.2 14.9 L56.3 15.4 L59.5 15.4 L62.6 16.0 L65.7 17.5 L68.9 18.2 L72.0 20.0" fill="none" stroke="var(--down)" stroke-width="1.4"></path></svg></td><td class="right"><div class="posbar"><span class="num muted">4.0%</span><div class="bar"><div class="fill" style="width:26.666666666666668%"></div></div></div></td><td class="right num down" style="font-weight:600">−$5,477</td><td class="right num down">−13.69%</td><td class="right num" style="color:var(--down)">$41.80</td><td class="right num" style="color:var(--up)">$58.00</td><td class="right">
-      <div class="rbar">
-        <span class="num down" style="min-width:46px;display:inline-block;text-align:right">−1.03R</span>
-        <div class="track"><div class="zero"></div><div class="fill neg" style="left:10.41666666666668%;width:22.91666666666665%"></div></div>
-      </div>
-    </td><td><span class="status danger"><span class="dot"></span>计划失效</span></td></tr></tbody>
+        <thead><tr id="thead-row"></tr></thead>
+        <tbody id="tbody"></tbody>
       </table>
     </div>
   <div id="holdings-cards"></div>
@@ -6420,7 +6386,7 @@
   </div>
 
   <div class="desk-foot">
-    报价延迟约 15 秒 · <span id="last-updated">更新于 13:51:43</span>
+    报价延迟约 15 秒 · <span id="last-updated">更新于 —</span>
   </div>
 </main>
 <div class="page-end"><span class="page-end-rule"></span></div>
@@ -7240,8 +7206,8 @@
   </div>
 </div>
 
-<script src="data.js?v=944"></script>
-<script src="desk.js?v=944"></script>
+<script src="data.js?v=945"></script>
+<script src="desk.js?v=945"></script>
 <script>
 if ("serviceWorker" in navigator) {
   // Auto-reload when a new SW activates (skipWaiting in install + claim in activate

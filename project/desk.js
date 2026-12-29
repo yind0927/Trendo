@@ -20922,5 +20922,6 @@ function rsAdjustGrade(grade, rsResult) {
   // Sessions that passed while the app was closed are replayed from the daily bars once
   // on load; live polling covers the current session from here on.
   catchUpPendingOrders();
+  window._trReady?.();   // 首屏已渲染，启动页可以退场
 
 })();
