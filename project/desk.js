@@ -18574,7 +18574,7 @@ function rsAdjustGrade(grade, rsResult) {
     Object.entries(B.items).forEach(([id, v]) => {
       const rec = CYCLE_CHECK.items[id] || (CYCLE_CHECK.items[id] = { state: "unset" });
       const next = v.state === "num" ? cycNumState(v.value, CYCLE_ITEMS.find(i => i.id === id)) : v.state;
-      if ((rec.state || "unset") !== next) cycLog(id, rec.state || "unset", next);
+      cycLogChg(id, rec, next, v.value, "base");
       rec.state = next;
       if (v.value != null) rec.value = v.value;
       // 复核日期记**今天**，不是基线自己的调研日期——这个字段回答的是「最后一次有人
@@ -18606,6 +18606,19 @@ function rsAdjustGrade(grade, rsResult) {
     return { total: ids.length, same, diff: ids.length - same, loaded: same === ids.length, at };
   }
 
+  // 过去每一轮核实的读数，走向图用**当前口径**重算它们。换新基线时，把被替换的那一轮
+  // 按同样格式追加到这里（最新一轮直接取 CYCLE_BASELINE，不用写）。
+  // 09-17 那轮的折旧年限当时记「观察中」，是漏查了 MSFT 7/29 的公告（10-30 复核时发现），
+  // 这里按事实补记为已触发，否则走向里会多出一段「风险上升」，而那其实是补漏。
+  const CYCLE_ROUNDS = [
+    { d: "2026-09-17", note: "折旧年限按 MSFT 7/29 的公告补记，当时漏查",
+      st: { capex_guide: "clear", semi_orders: "clear", depreciation: "lit", credit_spread: "lit", debt_ratio: 33,
+            circular: "lit", good_news_fail: "watch", ai_roi: "watch", fed_rate: 4.00, ipo_window: "lit", capex_breadth: "watch" } },
+    { d: "2026-10-30",
+      st: { capex_guide: "watch", semi_orders: "clear", depreciation: "lit", credit_spread: "lit", debt_ratio: 33,
+            circular: "lit", good_news_fail: "watch", ai_roi: "clear", fed_rate: 4.00, ipo_window: "watch", capex_breadth: "lit" } },
+  ];
+
   function cycBaseTag() { return CYCLE_BASELINE.date + "#" + (CYCLE_BASELINE.rev || 1); }
 
   function cycleSeed() {
@@ -18619,7 +18632,7 @@ function rsAdjustGrade(grade, rsResult) {
       const rec = CYCLE_CHECK.items[it.id], b = B.items[it.id];
       if (it.auto || !rec || !b || rec.base === cycBaseTag()) continue;
       const st = b.state === "num" ? cycNumState(b.value, it) : b.state;
-      if ((rec.state || "unset") !== st) cycLog(it.id, rec.state || "unset", st);
+      cycLogChg(it.id, rec, st, b.value, "base");
       rec.state = st;
       if (b.value != null) rec.value = b.value;
       if (!rec.at || rec.at < B.date) rec.at = B.date;
@@ -18652,10 +18665,10 @@ function rsAdjustGrade(grade, rsResult) {
   };
 
   // 自动项：等权 / 市值加权的比值在 N 个交易日里的变化。两条腿任一走弱即记一次。
-  function cycRatioChg(results, num, den, days = 60) {
+  function cycRatioChg(results, num, den, days = 60, upTo = null) {
     const A = results?.[num], B = results?.[den];
     if (!A || !B) return null;
-    const ds = Object.keys(A).filter(d => A[d] != null && B[d] != null).sort();
+    const ds = Object.keys(A).filter(d => A[d] != null && B[d] != null && (!upTo || d <= upTo)).sort();
     if (ds.length < days + 1) return null;
     const hi = ds[ds.length - 1], lo = ds[ds.length - 1 - days];
     const r1 = A[hi] / B[hi], r0 = A[lo] / B[lo];
@@ -18663,15 +18676,17 @@ function rsAdjustGrade(grade, rsResult) {
     return { pct: (r1 / r0 - 1) * 100, from: lo, to: hi };
   }
 
-  function cycBreadth(results) {
-    const sp = cycRatioChg(results, "RSP", "VOO");
-    const nq = cycRatioChg(results, "QQQE", "QQQ");
+  function cycBreadth(results, upTo = null) {
+    const sp = cycRatioChg(results, "RSP", "VOO", 60, upTo);
+    const nq = cycRatioChg(results, "QQQE", "QQQ", 60, upTo);
     const legs = [sp, nq].filter(Boolean);
     if (!legs.length) return { state: "unset", sp, nq };
     const worst = Math.min(...legs.map(l => l.pct));
     return { state: worst <= -3 ? "lit" : worst <= -1 ? "watch" : "clear", sp, nq, worst };
   }
   let _cycBreadth = { state: "unset", sp: null, nq: null };
+  let _cycRes = null;             // 算宽度背离用的那份日线，走向要按历史日期回看它
+  let _cycBreadthMemo = {};       // 日期 → 当日的宽度背离状态
 
   // 阶段定义。放在卡片里可收起——不看时不占地方，但「第 4 阶段」到底指什么
   // 必须随时查得到，否则这张表给出的结论就是个没有刻度的数字。
@@ -18687,7 +18702,7 @@ function rsAdjustGrade(grade, rsResult) {
       tell: "得分 1.5–3.5：融资结构开始出现异常（表外、项目债），但投入与产出还对得上。" },
     { n: 4, zh: "金融化", en: "Financialization", cls: "warn",
       desc: "边际那一块钱从自有现金流变成债务。会计手法、表外结构、供应商融资开始承担增长。这一阶段可以持续很久，不等于马上结束。",
-      tell: "得分 3.5–6.0：信用利差、债务占比、循环交易几条同时亮，但 T1（capex 指引、半导体订单）仍然干净。" },
+      tell: "得分 3.5–6.0：信用利差、债务占比、循环交易几条同时亮，但 T1（capex 指引、半导体订单）没有一条触发。" },
     { n: 5, zh: "派发", en: "Distribution", cls: "down",
       desc: "聪明钱开始把筹码交给后来者。指数还在涨，但靠少数几只撑着；利好不再推升价格。",
       tell: "得分 ≥6.0，或半导体订单掉头：宽度背离 + 利好失效 + IPO 窗口关闭同时出现。" },
@@ -18714,7 +18729,11 @@ function rsAdjustGrade(grade, rsResult) {
   // 前后读数无法直接比较。现在加减判据只改分子的计算方式，读数始终在同一把尺子上。
   const CYCLE_RATIO_CUT = [[0.60, 5, "派发", "down"], [0.35, 4, "金融化", "warn"],
                            [0.15, 3, "机构化", "flat"]];
-  const sc10 = r => Math.floor(r * 100) / 10;   // 向下取整到 0.1，显示值永不高于实际
+  // 全卡统一四舍五入到两位小数，任何地方要显示得分都走 fx10。只留一位、或向下取整，
+  // 总分之差会跟逐条贡献对不上（−0.16 vs −0.15）。四舍五入不会让显示值误越分档线：得分是
+  // k/(3×满分)×10，满分 ≤22 时离 1.5/3.5/6.0 下方最近也有 0.0075 分以上，大于舍入误差 0.005。
+  const sc10 = r => Math.round(r * 1000) / 100;
+  const fx10 = r => sc10(r).toFixed(2);
 
   // 证据完整度三档门控。核心：阶段是**有状态**的——低可信时不重新判定，
   // 保留上一次在高可信下确认的阶段，避免「填了一条就跳一档」。
@@ -18808,6 +18827,8 @@ function rsAdjustGrade(grade, rsResult) {
     const p = cyclePhase();
     if (!p.shown) return false;
     if (!(p.band.k === "high" || p.terminal)) return false;
+    // 自动项还没数据时分母少一条，算出来的不是同一个分数，不拿它改阶段
+    if (_cycBreadth.state === "unset" && !p.terminal) return false;
     const c = CYCLE_CHECK.confirmedPhase;
     if (c && c.n === p.shown.n) return false;
     CYCLE_CHECK.confirmedPhase = { n: p.shown.n, zh: p.shown.zh, cls: p.shown.cls };
@@ -18892,14 +18913,14 @@ function rsAdjustGrade(grade, rsResult) {
       }).join("");
 
     const sc = v => v % 1 ? v.toFixed(1) : String(v);
-    const tally = p.tiers.map(T => `T${T.t} <b>${sc(T.score)}</b>/${T.maxV || "—"}`).join(" · ");
+    // 这里是**得分**，展开后的「已触发条数」是**条数**，两处都写明单位以免对不上
+    const tally = "得分 " + p.tiers.map(T => `T${T.t} <b>${sc(T.score)}</b>/${T.maxV || "—"}`).join(" · ");
 
-    const H = CYCLE_CHECK.history || [];
+    const S = cycTrend(p);
     let trend = "";
-    if (H.length >= 2) {
-      const d = +(H[H.length - 1].sc - H[0].sc).toFixed(2);
-      trend = Math.abs(d) < 0.05 ? "得分基本持平"
-        : d > 0 ? `较首次读数上行 +${d.toFixed(1)} 分` : `较首次读数回落 ${d.toFixed(1)} 分`;
+    if (S.rows.length >= 2) {
+      const f = S.rows[S.rows.length - 1], d = cycDelta(f.r, S.rows[0].r);
+      trend = Math.abs(d) < 0.005 ? `与 ${f.d} 持平` : `较 ${f.d} ${cycSgn(d)} 分`;
     }
     const edge = p.edge
       ? `距第 ${p.edge.n} 阶段的 ${(p.edge.cut * 10).toFixed(1)} 分线仅 ${Math.abs(p.edge.d * 10).toFixed(2)} 分，属临界读数`
@@ -18916,9 +18937,9 @@ function rsAdjustGrade(grade, rsResult) {
   function cycleCardHTML() {
     const p = cyclePhase();
     const bs = cycBaselineStatus();
-    const recent = (CYCLE_CHECK.log || []).slice(-6).reverse();
-    // 全部向下取整：四舍五入会把 34.85% 显示成 35%、69.6% 显示成 70%，
-    // 而规则行写的是「≥35%」「≥70%」——显示值必须永不高于实际值，否则卡片自相矛盾。
+    const recent = (CYCLE_CHECK.log || []).slice(-30).reverse();
+    // 完整度只显示整数，所以向下取整：四舍五入会把 69.6% 显示成 70%，而规则行写的是
+    // 「≥70%」——显示值高于实际值会让卡片自相矛盾。
     const pct = v => Math.floor(v * 100);
 
     // 阶段标题。三种情形：正常显示 / 保留上次确认值（带待确认标记）/ 从未确认过。
@@ -18928,7 +18949,7 @@ function rsAdjustGrade(grade, rsResult) {
       ? `<span class="cyc-held ${p.band.k}">${p.shown ? "证据不足，待确认" : "证据不足"}</span>` : "";
     // 被门控压住时，把「本次读数」单独摆出来——不采信它，但不隐瞒它。
     const rawLine = p.held
-      ? `<div class="cyc-raw">本次读数 <b>第 ${p.raw.n} 阶段 · ${p.raw.zh}</b>（得分 ${sc10(p.ratio).toFixed(1)}/10）` +
+      ? `<div class="cyc-raw">本次读数 <b>第 ${p.raw.n} 阶段 · ${p.raw.zh}</b>（得分 ${fx10(p.ratio)}/10）` +
         (p.prev ? ` · 当前显示的是 ${CYCLE_CHECK.confirmedAt || ""} 在高可信下确认的阶段，未随本次读数切换`
                 : ` · 尚无高可信下确认过的阶段，故不下判定`) + `</div>`
       : "";
@@ -18942,7 +18963,7 @@ function rsAdjustGrade(grade, rsResult) {
         <span class="cyc-sum-arrow">▸</span>
         <span class="cyc-eyebrow"><span class="cyc-tick"></span>CYCLE SYSTEM · 周期系统分析</span>
         <span class="cyc-sum-phase ${headCls}">${headTxt}</span>
-        <span class="cyc-sum-score ${p.raw.cls}">${sc10(p.ratio).toFixed(1)}<i>/10</i></span>
+        <span class="cyc-sum-score ${p.raw.cls}">${fx10(p.ratio)}<i>/10</i></span>
         <span class="cyc-sum-conf ${p.band.k}">证据 ${pct(p.conf)}%</span>
         ${p.staleN ? `<span class="cyc-sum-stale">${p.staleN} 条待复核</span>` : ""}
         ${cycDigestHTML(p)}
@@ -18953,15 +18974,15 @@ function rsAdjustGrade(grade, rsResult) {
             <span class="cyc-phase ${headCls}">${headTxt}</span>${heldTag}
           </div>
           <div class="cyc-counts">
-            T1 <b>${p.cnt[1][0]}/${p.cnt[1][1]}</b> ·
+            已触发条数 T1 <b>${p.cnt[1][0]}/${p.cnt[1][1]}</b> ·
             T2 <b>${p.cnt[2][0]}/${p.cnt[2][1]}</b> ·
             T3 <b>${p.cnt[3][0]}/${p.cnt[3][1]}</b>
           </div>
         </div>
         <div class="cyc-top-r">
           <div class="cyc-score-lbl">已触发得分</div>
-          <div class="cyc-score ${p.raw.cls}">${sc10(p.ratio).toFixed(1)}<i>/ 10</i></div>
-          <div class="cyc-score-sub">已触发权重 ${p.score % 1 ? p.score.toFixed(1) : p.score} ÷ 已核实满分 ${p.maxV}</div>
+          <div class="cyc-score ${p.raw.cls}">${fx10(p.ratio)}<i>/ 10</i></div>
+          <div class="cyc-score-sub">已触发权重 ${p.score % 1 ? p.score.toFixed(2) : p.score} ÷ 已核实满分 ${p.maxV}</div>
         </div>
       </div>
 
@@ -18983,11 +19004,12 @@ function rsAdjustGrade(grade, rsResult) {
       </div>
 
 
-      ${p.edge ? `<div class="cyc-edge">⚖ 临界读数：得分 ${(p.ratio * 10).toFixed(2)}，距「第 ${p.edge.n} 阶段 · ${p.edge.zh}」的 ${(p.edge.cut * 10).toFixed(1)} 分线仅 ${Math.abs(p.edge.d * 10).toFixed(2)} 分。任何一条判据改动一档都可能使阶段翻转，不宜当作稳定结论。</div>` : ""}
+      ${p.edge ? `<div class="cyc-edge">⚖ 临界读数：得分 ${fx10(p.ratio)}，距「第 ${p.edge.n} 阶段 · ${p.edge.zh}」的 ${(p.edge.cut * 10).toFixed(1)} 分线仅 ${Math.abs(p.edge.d * 10).toFixed(2)} 分。任何一条判据改动一档都可能使阶段翻转，不宜当作稳定结论。</div>` : ""}
+      ${cycHistHTML(p)}
       ${cycNextHTML(p)}
       <div class="cyc-rule">
         <b>评分</b>：得分 = 已触发权重 ÷ 已核实项满分 × 10。已触发计该档满权，观察中计 1/3 权，
-        未填既不进分子也不进分母。满分固定为 10，因此增删判据不会改变刻度，不同时间的读数可以直接比较。
+        未填既不进分子也不进分母。增删判据或改权重会改变口径，所以得分走向一律用<b>当前这套口径</b>重算，不直接比较各版本当时报出的分数。
         <br><b>权重按决定性划分</b>（这条亮起对定位周期的信息量，与信号早晚无关）：
         <b>T1 · 3 分</b> 决定性，单独亮起即可定位周期 ·
         <b>T2 · 2 分</b> 结构性，资金来源与产出回报 ·
@@ -19037,24 +19059,50 @@ function rsAdjustGrade(grade, rsResult) {
             <span class="cyc-group-w">权重 ${CYCLE_TIER_W[t]} 分 · ${group.length} 条</span>
           </div>${group.map(cycItemHTML).join("")}`;
       }).join("")}</div>
-      <details class="cyc-hist">
-        <summary><span class="cyc-defs-tick"></span>得分走向 · SCORE TREND
-          <i>本模块有价值的是方向，而非某一天的数字</i></summary>
-        <div class="cyc-hist-body">${cycHistHTML()}</div>
-      </details>
-      ${recent.length ? `<details class="cyc-log"><summary>变更记录 · 最近 ${recent.length} 条</summary>
+      ${recent.length ? `<details class="cyc-log"><summary>变更记录 · ${
+          (CYCLE_CHECK.log || []).length > recent.length ? "最近 " : ""}${recent.length} 条</summary>
         <div class="cyc-log-body">${recent.map(l => {
           const it = CYCLE_ITEMS.find(x => x.id === l.id);
-          return `<div class="cyc-log-row"><i>${(l.ts || "").slice(0, 10)}</i>
-            <span>${l.id === "_phase" ? "阶段确认" : (it ? it.zh : l.id)}</span><b>${l.from} → ${l.to}</b></div>`;
+          return `<div class="cyc-log-row"><i>${cycTsDay(l.ts)}</i>
+            <span>${l.id === "_phase" ? "阶段确认" : (it ? it.short || it.zh : cycEsc(l.id))}${
+              l.src ? `<u>${l.src === "me" ? "手动" : "基线"}</u>` : ""}</span><b>${cycChgTxt(it, l.from, l.to, l.fv, l.tv)}</b></div>`;
         }).join("")}</div></details>` : ""}
     </details>`;
   }
 
-  function cycLog(id, from, to) {
+  function cycLog(id, from, to, extra) {
     CYCLE_CHECK.log = CYCLE_CHECK.log || [];
-    CYCLE_CHECK.log.push({ ts: new Date().toISOString(), id, from, to });
+    CYCLE_CHECK.log.push({ ts: new Date().toISOString(), id, from, to, ...(extra || {}) });
     if (CYCLE_CHECK.log.length > 200) CYCLE_CHECK.log.splice(0, CYCLE_CHECK.log.length - 200);
+  }
+  // 状态或数值任一变了就留痕。只比状态的话，债务占比 33→36 这种「仍在同一档」的更新会漏记。
+  // src：base = 基线更新，me = 手动改；fv/tv 只有数字项有。
+  function cycLogChg(id, rec, to, val, src) {
+    const it = CYCLE_ITEMS.find(x => x.id === id) || {};
+    const from = it.num ? cycNumState(rec.value, it) : (rec.state || "unset");
+    const fv = it.num ? (rec.value ?? null) : null, tv = it.num ? (val ?? null) : null;
+    if (from === to && fv === tv) return;
+    cycLog(id, from, to, { src, ...(it.num ? { fv, tv } : {}) });
+  }
+  // 时间戳是 UTC，直接 slice 会把北京早上的改动写成前一天
+  const cycTsDay = ts => { const d = new Date(ts); return isNaN(d) ? String(ts || "").slice(0, 10) : d.toLocaleDateString("en-CA"); };
+  // 云同步是并集：两台设备各自套用同一轮基线会留下两份一样的记录，合并后顺序也可能乱。
+  // 同一条判据不可能连续两次发生同一个「从 A 到 B」，后一条就是重复的。
+  function cycTidy() {
+    const log = (CYCLE_CHECK.log || []).slice().sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
+    const last = {}, out = [];
+    for (const l of log) {
+      const k = [l.from, l.to, l.fv ?? "", l.tv ?? ""].join("|");
+      if (last[l.id] === k) continue;
+      last[l.id] = k; out.push(l);
+    }
+    const byDay = {};
+    (CYCLE_CHECK.history || []).forEach(h => { if (h && h.d) byDay[h.d] = h; });
+    const hist = Object.values(byDay).sort((a, b) => a.d.localeCompare(b.d));
+    const dirty = JSON.stringify(out) !== JSON.stringify(CYCLE_CHECK.log || [])
+               || JSON.stringify(hist) !== JSON.stringify(CYCLE_CHECK.history || []);
+    if (dirty) { CYCLE_CHECK.log = out; CYCLE_CHECK.history = hist; }
+    return dirty;
   }
   // 按**本地自然日**取今天。这个模块是季度级人工调研，跟美股交易时段没有关系，
   // 用美东日期会让用户在自己的晚上看到「昨天」。en-CA locale 天然输出 YYYY-MM-DD。
@@ -19072,7 +19120,7 @@ function rsAdjustGrade(grade, rsResult) {
       // 评分里是两件事（unset 不进分母），所以必须留一条回到 unset 的路，
       // 否则手滑点错之后就再也回不去了。
       const next = rec.state === st ? "unset" : st;
-      cycLog(id, rec.state || "unset", next);
+      cycLogChg(id, rec, next, null, "me");
       rec.state = next; rec.at = next === "unset" ? null : cycToday(); rec.seeded = false;
       saveToStorage();
       renderCycleCard();
@@ -19082,9 +19130,9 @@ function rsAdjustGrade(grade, rsResult) {
       const rec = CYCLE_CHECK.items[id] || (CYCLE_CHECK.items[id] = { state: "unset" });
       const v = inp.value === "" ? null : Number(inp.value);
       const it = CYCLE_ITEMS.find(x => x.id === id);
-      const before = cycNumState(rec.value, it), after = cycNumState(v, it);
-      if (before !== after) cycLog(id, before, after);
-      rec.value = v; rec.state = after; rec.at = cycToday(); rec.seeded = false;
+      const after = cycNumState(v, it);
+      cycLogChg(id, rec, after, v, "me");
+      rec.value = v; rec.state = after; rec.at = after === "unset" ? null : cycToday(); rec.seeded = false;
       saveToStorage();
       renderCycleCard();
     }));
@@ -19209,7 +19257,7 @@ function rsAdjustGrade(grade, rsResult) {
       const body = r.termOnly
         ? `<div class="cyc-next-list">${r.hard}</div>`
         : r.atScore
-          ? `<div class="cyc-next-list">当前得分 <b>${n.cur10.toFixed(1)} 分</b>落在这一档${
+          ? `<div class="cyc-next-list">当前得分 <b>${n.cur10.toFixed(2)} 分</b>落在这一档${
               r.cur ? "" : "——阶段之所以不是这一档，是因为硬规则绕开了分数"}</div>`
           : `<div class="cyc-next-list">${r.list
               ? `最少需要这 ${r.list.length} 条：${names}`
@@ -19234,82 +19282,180 @@ function rsAdjustGrade(grade, rsResult) {
     </div>`;
   }
 
-  // 得分快照。这个模块的价值在**趋势**而不是某一天的读数——只有逐条的文字变更记录、
-  // 没有一条可比的得分序列，就等于看不出方向。
-  // 每天最多留一条；同日内得分变化 ≥0.05 或阶段变了才覆盖，避免价格轮询把记录刷爆。
-  //
-  // `wa`（wAll，全部 12 条判据的权重总和，不管填没填）是这张表的「量尺签名」——它只在
-  // 新增/删除判据、或给已有判据重新分档（如 v769 的 2/8/2→2/5/5、v794 的 T3→T2）时才会变，
-  // 判据状态本身的变化不会碰它。记下它是为了让 `cycHistHTML()` 能区分「分数变了是因为量尺
-  // 换了」还是「分数变了是因为证据真的变了」——这两件事此前混在同一条曲线里，回看历史时
-  // 容易把"重新称重"误读成"周期风险在上升"。
+  // 得分快照：每天最多一条，只作「当时屏幕上报的是几分」的存档。
+  // **走向不用它画**：增删判据、重新分档都会换口径，不同口径的分数连成一条线会把
+  // 「重新称重」读成「风险上升」。走向由 cycTrend() 用当前口径重算。
+  // `wa`（全部判据的权重总和）是口径签名，存档列表靠它标出「旧口径」。
   function cycleSnapshot(p) {
     if (!p || !p.maxV) return false;                  // 一条都没核实时不记
+    if (_cycBreadth.state === "unset") return false;  // 自动项没数据：分母少一条，不是同一个分数
     CYCLE_CHECK.history = CYCLE_CHECK.history || [];
     const H = CYCLE_CHECK.history;
     const d = cycToday();
-    const cur = { d, sc: +(p.ratio * 10).toFixed(2), n: p.shown ? p.shown.n : null,
+    const cur = { d, sc: +(p.ratio * 10).toFixed(4), n: p.shown ? p.shown.n : null,
                   zh: p.shown ? p.shown.zh : null, conf: +(p.conf * 100).toFixed(0), wa: p.wAll };
     const last = H[H.length - 1];
+    const same = last && Math.abs(last.sc - cur.sc) < 0.005 && last.n === cur.n && last.wa === cur.wa;
     if (last && last.d === d) {
-      if (Math.abs(last.sc - cur.sc) < 0.05 && last.n === cur.n && last.conf === cur.conf && last.wa === cur.wa) return false;
+      if (same && last.conf === cur.conf) return false;
       H[H.length - 1] = cur;
     } else {
-      if (last && Math.abs(last.sc - cur.sc) < 0.05 && last.n === cur.n && last.wa === cur.wa) return false;
+      if (same) return false;
       H.push(cur);
     }
     if (H.length > 60) H.splice(0, H.length - 60);
     return true;
   }
 
-  // 逐条标记「这一步相对上一条，量尺是不是变了」——`wa` 缺失的老记录（本机制上线前存的）
-  // 一律不判定，避免旧数据被误报成"标尺调整"。
-  function cycHistFlag(full) {
-    return full.map((h, i) => {
-      const prev = i > 0 ? full[i - 1] : null;
-      const reweighted = !!(prev && h.wa != null && prev.wa != null && prev.wa !== h.wa);
-      return { ...h, reweighted, prevWa: prev ? prev.wa : null };
-    });
+  // 两个得分之差：用**显示出来的两位小数**相减，读者自己拿屏幕上的数减一遍也是这个结果
+  const cycDelta = (a, b) => +(sc10(b) - sc10(a)).toFixed(2);
+  const cycSgn = d => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFixed(2);
+  const cycStZh = k => (CYCLE_STATES.find(s => s.k === k) || { zh: k === "unset" ? "未填" : cycEsc(k) }).zh;
+  const cycChgTxt = (it, from, to, fv, tv) => {
+    const num = it && it.num && fv !== tv && (fv != null || tv != null)
+      ? `${fv ?? "—"} → ${tv ?? "—"}${it.unit || "%"}` : "";
+    const st = from !== to ? `${cycStZh(from)} → ${cycStZh(to)}` : num ? `仍${cycStZh(to)}` : "";
+    return [num, st].filter(Boolean).join("，");
+  };
+
+  // 按给定的状态表算分（与 cyclePhase 同一套权重与硬规则，但不碰完整度与已确认阶段）
+  function cycScoreOf(st) {
+    let s = 0, m = 0, term = false, lead = false;
+    for (const it of CYCLE_ITEMS) {
+      const k = st[it.id] || "unset", w = CYCLE_TIER_W[it.tier];
+      if (k === "unset") continue;
+      m += w;
+      if (k === "lit") { s += w; if (it.terminal) term = true; if (it.lead) lead = true; }
+      else if (k === "watch") s += w * CYCLE_WATCH_F;
+    }
+    const r = m ? s / m : 0;
+    const cut = CYCLE_RATIO_CUT.find(([v]) => r >= v);
+    let n = cut ? cut[1] : 2;
+    if (lead && n < 5) n = 5;
+    if (term) n = 6;
+    return { r, n, m };
   }
 
-  function cycHistHTML() {
-    const H = cycHistFlag(CYCLE_CHECK.history || []).slice(-12).reverse();
-    if (H.length < 2) {
-      return `<div class="cyc-hist-empty">当前仅有 ${H.length} 个读数。每次改动判据都会记录一条，
-        累计两条之后这里会显示得分走向——<b>本模块真正有价值的是方向，而非某一天的数字</b>。</div>`;
-    }
-    const first = H[H.length - 1], now = H[0];
-    const delta = +(now.sc - first.sc).toFixed(2);
-    const dirTxt = Math.abs(delta) < 0.05 ? "基本持平"
-      : delta > 0 ? `上行 +${delta.toFixed(2)} 分（更接近周期尾声）`
-      : `回落 ${delta.toFixed(2)} 分（结构性压力在缓解）`;
-    const dirCls = Math.abs(delta) < 0.05 ? "" : delta > 0 ? "down" : "up";
-    // 这段窗口内如果发生过量尺调整（新增/删除判据、或把某条重新分档），涨跌就不能整段
-    // 归因于证据变化——v769（档位重定义）、v794（换条目带升档）都属于这类，如实说明，
-    // 别让"重新称重"被读成"周期风险真的在升高"。
-    const hasReweight = H.some(h => h.reweighted);
-    const caveat = hasReweight
-      ? `<div class="cyc-hist-caveat">⚖ 这段区间内发生过评分口径调整（判据新增/删除或重新分档）——
-         上面这条走向不能整段归因于证据变化，哪一步是口径调整见下方「⚖ 标尺调整」标记。</div>`
-      : "";
-    return `<div class="cyc-hist-sum ${dirCls}">${first.d} → ${now.d}：${first.sc.toFixed(1)} → ${now.sc.toFixed(1)} 分 · ${dirTxt}</div>
-      ${caveat}
-      <div class="cyc-hist-rows">${H.map(h => `<div class="cyc-hist-row">
-        <i>${h.d}</i>
-        <span class="cyc-hist-bar"><b style="width:${Math.min(100, h.sc * 10)}%"></b></span>
-        <em>${h.sc.toFixed(1)}</em>
-        <s>${h.n ? "第 " + h.n + " 阶段" : "暂不判定"}</s>
-        ${h.reweighted ? `<u class="cyc-hist-rw" title="满分从 ${h.prevWa} 变为 ${h.wa}——这一步的分数变化部分或全部来自评分口径本身，不代表证据一定变了">⚖ 标尺调整</u>` : ""}
-      </div>`).join("")}</div>`;
+  // 整段走向，全部用当前口径重算：
+  //   · 人工判据：每一轮核实的读数从核实日起生效，直到下一轮；
+  //   · 宽度背离：按当天为止的 RSP/VOO、QQQE/QQQ 日线逐日回看；
+  //   · 最新一轮之后的手动改动：从现在的状态按变更记录倒推；
+  //   · 最后一个点恒等于头部那个得分。
+  function cycTrend(p) {
+    const today = cycToday();
+    const val = (it, x) => it.num ? cycNumState(x, it) : (x || "unset");
+    const latest = {};
+    Object.entries(CYCLE_BASELINE.items).forEach(([id, b]) => { latest[id] = b.state === "num" ? b.value : b.state; });
+    const rounds = [...CYCLE_ROUNDS, { d: CYCLE_BASELINE.date, st: latest }]
+      .filter(x => x.d <= today)
+      .map(x => {
+        const st = {}, v = {};
+        CYCLE_ITEMS.forEach(it => { if (it.auto) return; st[it.id] = val(it, x.st[it.id]); if (it.num) v[it.id] = x.st[it.id]; });
+        return { d: x.d, note: x.note, st, v };
+      });
+    const br = d => d === today ? _cycBreadth.state
+      : !_cycRes ? "unset" : (_cycBreadthMemo[d] = _cycBreadthMemo[d] || cycBreadth(_cycRes, d).state);
+    const nowSt = {}, nowV = {};
+    CYCLE_ITEMS.forEach(it => { nowSt[it.id] = cycStateOf(it); if (it.num) nowV[it.id] = CYCLE_CHECK.items[it.id]?.value; });
+    const mine = (CYCLE_CHECK.log || []).filter(l => l.src === "me").map(l => ({ ...l, day: cycTsDay(l.ts) }));
+
+    const stAt = d => {
+      if (d >= today) return nowSt;
+      const i = rounds.findLastIndex(x => x.d <= d);
+      let st = { ...rounds[i].st };
+      if (i === rounds.length - 1) {
+        const later = mine.filter(l => l.day > rounds[i].d);
+        const touched = new Set(later.map(l => l.id));
+        touched.forEach(id => { st[id] = nowSt[id]; });
+        [...later].reverse().forEach(l => { if (l.day > d) st[l.id] = l.from; });
+      }
+      return { ...st, breadth: br(d) };
+    };
+    const d0 = rounds.length ? rounds[0].d : today;
+    const days = new Set(rounds.map(x => x.d));
+    Object.keys((_cycRes && _cycRes.VOO) || {}).forEach(d => { if (d >= d0 && d < today) days.add(d); });
+    days.add(today);
+    const pts = [...days].sort().map(d => ({ d, ...cycScoreOf(stAt(d)) }));
+
+    // 逐轮对照（新 → 旧），每行写清楚相对上一轮是哪几条动了、各值多少分
+    const rows = rounds.map(x => {
+      const st = x.d === today ? nowSt : { ...x.st, breadth: br(x.d) };
+      return { d: x.d, note: x.note, st, v: x.d === today ? nowV : x.v, ...cycScoreOf(st) };
+    });
+    if (!rows.length || rows[rows.length - 1].d !== today) rows.push({ d: today, st: nowSt, v: nowV, ...cycScoreOf(nowSt) });
+    rows.forEach((x, i) => {
+      const q = rows[i - 1];
+      if (!q) return;
+      x.chg = CYCLE_ITEMS.map(it => {
+        const a = q.st[it.id] || "unset", b = x.st[it.id] || "unset";
+        const fv = it.num ? q.v[it.id] : null, tv = it.num ? x.v[it.id] : null;
+        if (a === b && fv === tv) return null;
+        const w = { lit: 1, watch: CYCLE_WATCH_F, clear: 0 };
+        const pt = a === b || a === "unset" || b === "unset" || q.m !== x.m ? null
+          : (w[b] - w[a]) * CYCLE_TIER_W[it.tier] / x.m * 10;
+        return { it, txt: cycChgTxt(it, a, b, fv, tv), pt };
+      }).filter(Boolean);
+    });
+    return { pts, rows: rows.reverse(), today };
+  }
+
+  function cycHistHTML(p) {
+    const { pts, rows, today } = cycTrend(p);
+    const t = d => Date.parse(d + "T00:00:00Z"), t0 = t(pts[0].d), t1 = t(pts[pts.length - 1].d);
+    const vs = pts.map(x => x.r * 10);
+    const lo = Math.max(0, Math.min(3, Math.floor(Math.min(...vs) - 0.4)));
+    const hi = Math.min(10, Math.max(6.5, Math.ceil(Math.max(...vs) + 0.6)));
+    const X = d => t1 > t0 ? (t(d) - t0) / (t1 - t0) * 100 : 100;
+    const Y = v => (hi - v) / (hi - lo) * 100;
+    // 台阶线：分数在两次变化之间是不动的，画成斜线会暗示它在渐变
+    let path = "";
+    pts.forEach((x, i) => { path += i ? `H${X(x.d).toFixed(2)}V${Y(x.r * 10).toFixed(2)}` : `M${X(x.d).toFixed(2)} ${Y(x.r * 10).toFixed(2)}`; });
+    const cuts = CYCLE_RATIO_CUT.filter(([v]) => v * 10 > lo && v * 10 < hi);
+    // 离最后一个点太近的轮次只留点不写字，免得两个标签叠在一起
+    const marks = rows.map((x, i) => ({ ...x, x: X(x.d), txt: i === 0 || X(rows[0].d) - X(x.d) > 14 }));
+    const first = rows[rows.length - 1], now = rows[0], d = cycDelta(first.r, now.r);
+    const chart = t1 > t0 ? `<div class="cyc-tr-chart">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          ${cuts.map(([v]) => `<line class="cut" x1="0" x2="100" y1="${Y(v * 10)}" y2="${Y(v * 10)}"/>`).join("")}
+          <path d="${path}"/></svg>
+        ${cuts.map(([v, n]) => `<span class="cyc-tr-cut" style="top:${Y(v * 10)}%">第 ${n} 阶段 ≥${(v * 10).toFixed(1)}</span>`).join("")}
+        ${marks.map(m => { const e = m.x < 8 ? " l" : m.x > 92 ? " r" : "";
+          return `<i class="cyc-tr-dot" style="left:${m.x}%;top:${Y(m.r * 10)}%"></i>${m.txt ? `
+          <b class="cyc-tr-v${e}" style="left:${m.x}%;top:${Y(m.r * 10)}%">${fx10(m.r)}</b>
+          <span class="cyc-tr-d${e}" style="left:${m.x}%">${m.d === today ? "今天" : m.d.slice(5)}</span>` : ""}`; }).join("")}
+      </div>` : "";
+    const H = (CYCLE_CHECK.history || []).slice(-30).reverse();
+    return `<div class="cyc-trend">
+      <div class="cyc-next-lbl"><span class="cyc-defs-tick"></span>得分走向 · SCORE TREND
+        <em>${first.d} → 今天：${fx10(first.r)} → ${fx10(now.r)}（${cycSgn(d) || "0.00"}）</em></div>
+      ${chart}
+      <div class="cyc-tr-rows">${rows.map((x, i) => {
+        const q = rows[i + 1], dd = q ? cycDelta(q.r, x.r) : null;
+        return `<div class="cyc-tr-row">
+          <div class="cyc-tr-hd"><i>${x.d === today ? "今天" : x.d}</i><b>${fx10(x.r)}</b>
+            <s>第 ${x.n} 阶段</s>${dd == null ? "" : `<em class="${dd > 0 ? "up" : dd < 0 ? "dn" : ""}">${dd ? cycSgn(dd) : "持平"}</em>`}</div>
+          <div class="cyc-tr-chg">${!q ? `起点${x.note ? `。${x.note}` : ""}`
+            : x.chg.length ? x.chg.map(c => `<span>${c.it.short || c.it.zh} ${c.txt}${
+                c.pt ? `<u>${cycSgn(c.pt)}</u>` : ""}</span>`).join("")
+            : "各条判据没有变化"}</div>
+        </div>`; }).join("")}</div>
+      <div class="cyc-next-note">各轮都用当前的判据和权重重算，所以可以直接比较，与当时报出的分数会有出入。得分越高越接近周期尾声；两轮之间的小台阶来自宽度背离（按日线自动计算）。</div>
+      ${H.length ? `<details class="cyc-log cyc-raw-hist"><summary>当时存档的读数 · ${H.length} 条</summary>
+        <div class="cyc-log-body">${H.map(h => `<div class="cyc-log-row"><i>${h.d}</i>
+          <span>${h.n ? `第 ${h.n} 阶段` : "暂不判定"}${h.wa !== p.wAll ? "<u>旧口径</u>" : ""}</span><b>${fx10(h.sc / 10)}</b></div>`).join("")}</div>
+      </details>` : ""}
+    </div>`;
   }
 
   function renderCycleCard() {
     const el = $("#cycle-card");
     if (!el) return;
-    let dirty = cycleSeed();
+    let dirty = cycTidy();
+    if (cycleSeed()) dirty = true;
     if (cycleConfirm()) dirty = true;
     if (cycleSnapshot(cyclePhase())) dirty = true;
-    if (dirty) saveToStorage();
+    // 套用基线、确认阶段、每日存档都是每台设备自己能算出来的，不算「有新改动」
+    if (dirty) saveDerived();
     el.innerHTML = cycleCardHTML();
     wireCycleCard(el);
   }
@@ -19574,6 +19720,7 @@ function rsAdjustGrade(grade, rsResult) {
         : null;
       // 宽度背离：等权 vs 市值加权，用的是上面那一次 history 请求的结果，无额外调用
       _cycBreadth = cycBreadth(histResults);
+      _cycRes = histResults; _cycBreadthMemo = {};
       const breadth = buildBreadth(histRes.status === "fulfilled" ? histRes.value : null, { VOO: vooLive, RSP: rspLive });
       // 简报卡与板块区由各自的请求填充，重渲染时把已有的节点原样接回去，不闪空
       const keep = hadContent ? ["market-brief", "sector-rotation"].map(id => document.getElementById(id)) : [];

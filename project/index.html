@@ -5366,44 +5366,33 @@
     .cyc-next-list { line-height: 1.65; }
   }
 
-  details.cyc-hist { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px;
-    background: var(--bg-2); overflow: hidden; }
-  details.cyc-hist > summary { list-style: none; cursor: pointer; padding: 11px 13px;
-    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-    font-size: 10px; font-weight: 600; letter-spacing: .06em; color: var(--fg-2); }
-  details.cyc-hist > summary::-webkit-details-marker { display: none; }
-  details.cyc-hist > summary::after { content: "▾"; margin-left: auto; font-size: 11px;
-    color: var(--fg-3); transition: transform .18s; }
-  details.cyc-hist[open] > summary::after { transform: rotate(180deg); }
-  details.cyc-hist[open] > summary { border-bottom: 1px solid var(--line); }
-  details.cyc-hist > summary i { font-style: normal; font-weight: 400; letter-spacing: 0;
-    font-size: 10px; color: var(--fg-3); }
-  .cyc-hist-body { padding: 13px; }
-  .cyc-hist-empty { font-size: 10.5px; line-height: 1.75; color: var(--fg-3); }
-  .cyc-hist-sum { font-size: 11px; line-height: 1.7; color: var(--fg-2); margin-bottom: 11px;
-    padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-  .cyc-hist-sum.up { color: var(--up); } .cyc-hist-sum.down { color: var(--down); }
-  .cyc-hist-caveat { font-size: 10px; line-height: 1.6; color: var(--warn); margin-bottom: 10px;
-    padding: 8px 10px; border: 1px solid color-mix(in oklch, var(--warn) 35%, transparent);
-    border-radius: 8px; background: color-mix(in oklch, var(--warn) 8%, transparent); }
-  .cyc-hist-rows { display: flex; flex-direction: column; gap: 7px; }
-  .cyc-hist-row { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
-  .cyc-hist-row i { font-style: normal; font-family: var(--f-mono); font-size: 10px;
-    color: var(--fg-3); width: 74px; flex-shrink: 0; }
-  .cyc-hist-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--bg-1);
-    overflow: hidden; min-width: 40px; }
-  .cyc-hist-bar b { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
-  .cyc-hist-row em { font-style: normal; font-family: var(--f-mono); font-size: 11.5px;
-    font-weight: 700; color: var(--fg-1); width: 30px; text-align: right; flex-shrink: 0; }
-  .cyc-hist-row s { text-decoration: none; font-size: 10px; color: var(--fg-3); width: 62px;
-    text-align: right; flex-shrink: 0; }
-  .cyc-hist-rw { flex-basis: 100%; font-style: normal; font-size: 9.5px; font-weight: 600;
-    color: var(--warn); cursor: help; padding-left: 83px; }
-  @media (max-width: 768px) {
-    .cyc-hist-row i { width: 62px; font-size: 9.5px; }
-    .cyc-hist-row s { width: 54px; font-size: 9.5px; }
-    .cyc-hist-rw { padding-left: 71px; }
-  }
+  .cyc-trend { margin-top: 12px; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
+  .cyc-trend .cyc-next-lbl { flex-wrap: wrap; }
+  .cyc-trend .cyc-next-lbl em { margin-left: auto; font-style: normal; font-weight: 500; letter-spacing: 0;
+    text-transform: none; font-family: var(--f-mono); font-size: 10.5px; color: var(--fg-2); }
+  .cyc-tr-chart { position: relative; height: 130px; margin: 14px 4px 24px; }
+  .cyc-tr-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .cyc-tr-chart path { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .cyc-tr-chart .cut { stroke: var(--line); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+  .cyc-tr-cut { position: absolute; left: 0; transform: translateY(-115%); font-size: 9.5px; color: var(--fg-3); }
+  .cyc-tr-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 0 2px var(--bg-2); }
+  .cyc-tr-v { position: absolute; transform: translate(-50%, -170%); font-family: var(--f-mono); font-size: 11.5px;
+    font-weight: 700; color: var(--fg-1); }
+  .cyc-tr-d { position: absolute; top: calc(100% + 6px); transform: translateX(-50%); font-family: var(--f-mono);
+    font-size: 10px; color: var(--fg-3); white-space: nowrap; }
+  .cyc-tr-v.l { transform: translate(-4px, -170%); } .cyc-tr-v.r { transform: translate(calc(-100% + 4px), -170%); }
+  .cyc-tr-d.l { transform: translateX(-4px); } .cyc-tr-d.r { transform: translateX(calc(-100% + 4px)); }
+  .cyc-tr-row { padding: 9px 0; border-top: 1px solid var(--line); }
+  .cyc-tr-hd { display: flex; align-items: baseline; gap: 10px; font-family: var(--f-mono); font-size: 11px; }
+  .cyc-tr-hd i { font-style: normal; color: var(--fg-3); width: 74px; }
+  .cyc-tr-hd b { font-size: 13px; color: var(--fg-1); }
+  .cyc-tr-hd s { text-decoration: none; font-family: var(--f-sans); color: var(--fg-3); }
+  .cyc-tr-hd em { margin-left: auto; font-style: normal; font-weight: 600; color: var(--fg-3); }
+  .cyc-tr-hd em.up { color: var(--down); } .cyc-tr-hd em.dn { color: var(--up); }
+  .cyc-tr-chg { display: flex; flex-wrap: wrap; gap: 3px 16px; margin-top: 5px; font-size: 10.5px; line-height: 1.6; color: var(--fg-2); }
+  .cyc-tr-chg u { text-decoration: none; font-family: var(--f-mono); color: var(--fg-3); margin-left: 5px; }
+  .cyc-log-row u { text-decoration: none; margin-left: 6px; font-size: 9.5px; color: var(--fg-3); }
   .cyc-conf-def { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line);
     font-size: 10px; line-height: 1.75; color: var(--fg-3); }
   .cyc-conf-def b { color: var(--fg-2); }
@@ -7133,8 +7122,8 @@
   </div>
 </div>
 
-<script src="data.js?v=949"></script>
-<script src="desk.js?v=949"></script>
+<script src="data.js?v=950"></script>
+<script src="desk.js?v=950"></script>
 <script>
 if ("serviceWorker" in navigator) {
   // Auto-reload when a new SW activates (skipWaiting in install + claim in activate
