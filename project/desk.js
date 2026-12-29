@@ -1216,11 +1216,16 @@ function rsAdjustGrade(grade, rsResult) {
     }
   };
 
+  // 图标真正加载出来才盖住代码缩写——此前加载中/失败重试时先露出一块白方块。
+  // 加载成功过的记下来，之后 30 秒一次的重渲染直接显示、不闪。
+  const _logoOk = new Map();
+  window._trLogoOk = function(img, key) { _logoOk.set(key, img.src); img.classList.add("on"); };
   function logoImg(h) {
+    const key = `${h.kind || ""}:${h.sym}`;
     const src = h.kind === "crypto"
       ? `https://assets.coincap.io/assets/icons/${h.sym.toLowerCase()}@2x.png`
       : `https://s3-symbol-logo.tradingview.com/${h.sym.toUpperCase()}--big.svg`;
-    return `<img src="${src}" decoding="async" onerror="_trLogoErr(this,'${h.sym}','${h.kind || ""}')">`;
+    return `<img src="${_logoOk.get(key) || src}" class="${_logoOk.has(key) ? "on" : ""}" decoding="async" alt="" onload="_trLogoOk(this,'${key}')" onerror="_trLogoErr(this,'${h.sym}','${h.kind || ""}')">`;
   }
 
   let sortKey = "pnl", sortDir = -1, filter = "all", closedFilter = "all", query = "", selectedSym = null;
@@ -2729,8 +2734,44 @@ function rsAdjustGrade(grade, rsResult) {
   // 16.6ms with it paused, and 322ms vs 17ms with the drawer open). Hold it still
   // whenever nobody can meaningfully read it — a modal is up, or the tab is hidden.
   // The drawer case is handled at the drawer call sites.
+  // 弹窗有两套开合方式（.open 类 / 期权模块的内联 display），统一从这里判断。
+  const _isModalOpen = m => m.classList.contains("open") || (!!m.style.display && m.style.display !== "none");
+  const topModal = () => $$(".modal-backdrop").filter(_isModalOpen).pop() || null;
+  let _modalReturnFocus = null;
   function syncMarqueeState() {
-    document.body.classList.toggle("modal-open", !!document.querySelector(".modal-backdrop.open"));
+    const cur = topModal(), was = document.body.classList.contains("modal-open");
+    if (!!cur === was) return;
+    document.body.classList.toggle("modal-open", !!cur);
+    if (cur) {
+      _modalReturnFocus = document.activeElement;
+      // 焦点移进弹窗，但不直接落到输入框上——手机端那会立刻弹出键盘挡住半屏
+      if (!cur.contains(document.activeElement)) cur.querySelector(".modal")?.focus({ preventScroll: true });
+    } else {
+      if (_modalReturnFocus?.isConnected) _modalReturnFocus.focus?.({ preventScroll: true });
+      _modalReturnFocus = null;
+    }
+  }
+  function dismissModal(m) {
+    if (m.classList.contains("open")) closeModal(m.id);
+    else { m.style.display = "none"; syncMarqueeState(); }
+  }
+  function wireModalA11y() {
+    const obs = new MutationObserver(syncMarqueeState);
+    $$(".modal-backdrop").forEach(m => {
+      const box = m.querySelector(".modal");
+      if (box) { box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.tabIndex = -1; }
+      obs.observe(m, { attributes: true, attributeFilter: ["class", "style"] });
+    });
+    // Tab 不许走出弹窗
+    document.addEventListener("keydown", e => {
+      if (e.key !== "Tab") return;
+      const m = topModal(); if (!m) return;
+      const f = $$("button,input,select,textarea,a[href],[tabindex='0']", m).filter(x => !x.disabled && x.offsetParent);
+      if (!f.length) return;
+      const a = document.activeElement, i = f.indexOf(a);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && (i === f.length - 1 || !m.contains(a))) { e.preventDefault(); f[0].focus(); }
+    });
   }
 
   // One rule for every modal instead of a per-modal handler: a click that lands on the
@@ -2749,10 +2790,7 @@ function rsAdjustGrade(grade, rsResult) {
     if (!_mdDownOnBackdrop) return;
     _mdDownOnBackdrop = false;
     // The options module drives its own modal with inline display rather than .open.
-    if (e.target.classList.contains("open")) closeModal(e.target.id);
-    else if (e.target.style.display && e.target.style.display !== "none") {
-      e.target.style.display = "none"; syncMarqueeState();
-    }
+    if (_isModalOpen(e.target)) dismissModal(e.target);
   });
 
   // Ticker symbols are upper-case everywhere they are stored, compared and sent upstream,
@@ -2782,6 +2820,10 @@ function rsAdjustGrade(grade, rsResult) {
   // header, visibly desyncing the two.
   const COL_WEIGHT = { tk: 240, bxbars: 90, cost: 90, last: 90, qty: 65, stop: 90, target: 90, closedAt: 100, pnl: 110, progstatus: 165 };
   function colgroupHTML(cols, actionsWidth) {
+    if (isPhone()) {
+      const W = { tk: 38, bxbars: 14, closedAt: 16, last: 22, pnl: 24 };
+      return cols.map(c => `<col style="width:${W[c.id] || 20}%">`).join("");
+    }
     const weights = cols.map(c => COL_WEIGHT[c.id] || 90);
     const total = weights.reduce((s, w) => s + w, 0) + actionsWidth;
     const pct = w => (w / total * 100).toFixed(3) + "%";
@@ -2792,8 +2834,15 @@ function rsAdjustGrade(grade, rsResult) {
   // hidden on desktop + mobile — still editable in the drawer + shown on the level bar.
   // closedHide/openHide 是同一套机制的两侧：止损止盈在已平仓页签没有意义，
   // 平仓日期在持仓中页签同样没有意义。
+  // 手机端列表只留一屏放得下的几列，不用横滑：入场价并到现价下面一行，数量/状态/操作
+  // 在抽屉和卡片视图里都有（行尾的操作按钮在触屏上本来就是透明的、却点得到，更该拿掉）。
+  const _phoneMQ = window.matchMedia("(max-width: 768px)");
+  const PHONE_COLS = { open: ["tk", "bxbars", "last", "pnl"], closed: ["tk", "closedAt", "last", "pnl"] };
+  const isPhone = () => _phoneMQ.matches;
   const visTableCols = (isClosed) => COLS.filter(c =>
-    c.on && !(isClosed && c.closedHide) && !(!isClosed && c.openHide));
+    c.on && !(isClosed && c.closedHide) && !(!isClosed && c.openHide)
+    && (!isPhone() || PHONE_COLS[isClosed ? "closed" : "open"].includes(c.id)));
+  _phoneMQ.addEventListener?.("change", () => { renderTable(); renderSimTable(); });
 
   // ── Closed-tab range + sort controls ──────────────────────────────────────
   // Shared by the real book and the sim book. The two closed tabs are the same view over
@@ -2854,9 +2903,10 @@ function rsAdjustGrade(grade, rsResult) {
       const sorted = sortKey === c.id ? "sorted" : "";
       const label = (activeTab === "closed" && c.id === "last") ? "平仓价"
                   : (activeTab === "closed" && c.id === "pnl")  ? "盈亏"
+                  : (c.id === "closedAt" && isPhone()) ? "日期"
                   : c.label;
       return `<th class="${c.r ? "right" : ""} ${sorted}" data-col="${c.id}">${label}</th>`;
-    }).join("") + `<th class="th-actions" style="width:60px"></th>`;
+    }).join("") + (isPhone() ? "" : `<th class="th-actions" style="width:60px"></th>`);
     $$("#thead-row th[data-col]").forEach(th => th.addEventListener("click", () => {
       const col = th.dataset.col;
       if (sortKey === col) sortDir *= -1; else { sortKey = col; sortDir = -1; }
@@ -2924,7 +2974,7 @@ function rsAdjustGrade(grade, rsResult) {
       const makeHoldingRow = (h, i) => {
         const isSel = tradeKey(h) === tradeKey({ sym: selectedSym, entry: selectedEntry, cost: selectedCost }) ? "selected" : "";
         const cells = cols.map(c => renderCell(h, c.id)).join("");
-        const actions = activeTab === "open"
+        const actions = isPhone() ? "" : activeTab === "open"
           ? `<td style="width:60px;padding:6px 4px"><div class="row-actions">
                <button class="close-pos-btn" data-sym="${h.sym}" title="平仓 (归档)"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg></button>
                <button class="delete-btn" data-sym="${h.sym}" title="永久删除"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
@@ -3212,7 +3262,8 @@ function rsAdjustGrade(grade, rsResult) {
         : `<td class="right num muted" style="font-size:12px">$${price(h.cost)}</td>`;
       case "last": {
         const p = (activeTab === "closed" && h.closePrice != null) ? h.closePrice : h.last;
-        return `<td class="right num" style="font-weight:600;font-size:12px">$${price(p)}</td>`;
+        const under = isPhone() ? `<span class="cell-under">${ccNet(h) > 0 ? "cc" : "入"} $${price(ccNet(h) > 0 ? ccAdjCost(h) : h.cost)}</span>` : "";
+        return `<td class="right num" style="font-weight:600;font-size:12px">$${price(p)}${under}</td>`;
       }
       case "qty": return `<td class="right num muted" style="font-size:12px">${h.qty.toLocaleString("en-US")}</td>`;
       case "pnl": return `<td class="right"><div class="pnl-cell"><span class="num ${fmt.sign(h.pnlDollar)}" style="font-size:15px;font-weight:700;letter-spacing:-0.01em">${fmt.signed(h.pnlDollar)}</span><span class="num ${fmt.sign(h.pnlDollar)}" style="font-size:12px;opacity:0.6">${fmt.pct(h.pnlPct)}</span></div></td>`;
@@ -4306,7 +4357,12 @@ function rsAdjustGrade(grade, rsResult) {
       if (!h.earnings) return;
       const d = parseLocalDate(h.earnings);
       if (isNaN(d)) return;
-      if (d >= today) entries.push({ h, date: d, src });
+      if (d >= today) {
+        // 同一只票实盘和模拟都持有时合成一行，不重复列
+        const same = entries.find(x => x.h.sym === h.sym && +x.date === +d);
+        if (same) { if (!same.srcs.includes(src)) same.srcs.push(src); }
+        else entries.push({ h, date: d, srcs: [src] });
+      }
       else stale.push(h.sym);
     });
     addFrom(HOLDINGS, "real");
@@ -4325,13 +4381,13 @@ function rsAdjustGrade(grade, rsResult) {
       return;
     }
 
-    el.innerHTML = entries.map(({ h, date, src }) => {
+    el.innerHTML = entries.map(({ h, date, srcs }) => {
       const days = Math.round((date - today) / 86400000);
       const urgColor = days <= 2 ? "var(--down)" : days <= 6 ? "var(--warn)" : "var(--fg-2)";
       const daysLabel = days === 0 ? "今天" : days === 1 ? "明天" : `${days}天后`;
-      const srcBadge  = src === "sim"
+      const srcBadge  = srcs.map(src => src === "sim"
         ? `<span class="evt-src sim">模拟</span>`
-        : `<span class="evt-src real">持仓</span>`;
+        : `<span class="evt-src real">持仓</span>`).join("");
       return `
         <div class="event">
           <div class="when"><span class="d">${String(date.getDate()).padStart(2,"0")}</span>${MO[date.getMonth()]} · ${WD[date.getDay()]}</div>
@@ -4628,6 +4684,7 @@ function rsAdjustGrade(grade, rsResult) {
     };
     openBtn.addEventListener("click", () => { newPositionContext = "desk"; _prefillCapital("desk"); resetDateFields(); resetOrderType(); openModal("new-position-modal"); });
     $("#mobile-fab")?.addEventListener("click", () => {
+      if (currentPage === "options") { $("#opts-sell-btn")?.click(); return; }
       if (currentPage === "sim") {
         newPositionContext = "sim";
         _prefillCapital("sim");
@@ -7188,11 +7245,18 @@ function rsAdjustGrade(grade, rsResult) {
         e.preventDefault();
         // a drag already committed the page — don't let the trailing click override it
         if (_navDragMoved) { _navDragMoved = false; return; }
-        if (!a.classList.contains("active")) haptic(8);
+        // 点已经选中的那一页 = 回到顶部
+        if (a.dataset.page === currentPage) {
+          window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+          return;
+        }
+        haptic(8);
         switchPage(a.dataset.page);
       });
     });
     wireNavPillDrag();
+    wireModalA11y();
+    wireFabAutoHide();
 
     // Sim page sub-tabs (模拟仓 / 模型选股)
     $$("[data-sim-tab]").forEach(btn => {
@@ -7253,18 +7317,23 @@ function rsAdjustGrade(grade, rsResult) {
       if (e.target?.closest?.("#share-close") || e.target?.id === "share-modal-backdrop") closeModal("share-modal-backdrop");
     });
     document.addEventListener("keydown", e => {
+      const modal = topModal();
       if (e.key === "Escape") {
+        // 一次只关最上面一层：弹窗开着时不连带关掉它后面的抽屉
+        if (modal) { e.preventDefault(); dismissModal(modal); return; }
+        if ($("#hld-panel")?.classList.contains("open")) { closeHoldingsPanel(); return; }
         if (currentPage === "sim") closeSimDrawer(); else closeDrawer();
         $("#tweaks").classList.remove("open");
       }
-      if (e.key === "/" && document.activeElement.tagName !== "INPUT" && !document.activeElement.isContentEditable) { e.preventDefault(); $("#search-input").focus(); }
+      // 弹窗开着时，下面这些页面快捷键（/ n ↑ ↓）一律不响应
+      if (modal || document.activeElement.tagName === "SELECT") return;
+      if (e.key === "/" && document.activeElement.tagName !== "TEXTAREA" && document.activeElement.tagName !== "INPUT" && !document.activeElement.isContentEditable) { e.preventDefault(); $("#search-input").focus(); }
       if (e.key === "n" && !e.ctrlKey && !e.metaKey && !e.altKey && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA" && !document.activeElement.isContentEditable) {
         e.preventDefault(); $("#new-pos-btn")?.click();
       }
       if ((e.key === "ArrowDown" || e.key === "ArrowUp") &&
           !["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName) &&
-          !document.activeElement.isContentEditable &&
-          !document.querySelector(".modal.open")) {
+          !document.activeElement.isContentEditable) {
         const isSim = currentPage === "sim";
         const curKey = isSim
           ? tradeKey({ sym: simSelectedSym, entry: simSelectedEntry, cost: simSelectedCost })
@@ -8264,8 +8333,28 @@ function rsAdjustGrade(grade, rsResult) {
       el.classList.remove("tab-swap"); void el.offsetWidth; el.classList.add("tab-swap");
     });
   }
+  // 手机端悬浮按钮会压住列表右侧的数字：往下读时收起，往回滑一点就回来。
+  function wireFabAutoHide() {
+    let last = window.scrollY, queued = false;
+    window.addEventListener("scroll", () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        const y = Math.max(0, window.scrollY), d = y - last;
+        if (y < 80) document.body.classList.remove("fab-hide");
+        else if (Math.abs(d) > 6) document.body.classList.toggle("fab-hide", d > 0);
+        else return;
+        last = y;
+      });
+    }, { passive: true });
+  }
+
   function switchPage(page) {
     if (_archView && page !== "sim") exitArchiveView(true);
+    // 所有页面共用同一个滚动条，不归零的话新页面会从上一页的滚动位置中间开始
+    if (page !== currentPage) window.scrollTo(0, 0);
+    document.body.classList.remove("fab-hide");
     currentPage = page;
     localStorage.setItem("trendo_last_page", page);
     const VIEWS = { desk: "desk-view", inspirations: "inspirations-view", sim: "sim-view", analytics: "analytics-view", options: "options-view", market: "market-view" };
@@ -9673,11 +9762,11 @@ function rsAdjustGrade(grade, rsResult) {
             ${cell("Total P&L · 综合总收益", (grandTotal >= 0 ? "+" : "−") + fmt.usd(Math.abs(grandTotal)), grandCls,
               `已实现 ${(realizedTotal >= 0 ? "+" : "−") + fmt.usd(Math.abs(realizedTotal))} · 浮动 ${openPnlKnown ? (openPnlTotal >= 0 ? "+" : "−") + fmt.usd(Math.abs(openPnlTotal)) : "—"}`)}
             ${cell("Open P&L · 持仓浮盈亏", openPnlKnown ? (openPnlTotal >= 0 ? "+" : "−") + fmt.usd(Math.abs(openPnlTotal)) : "—", openPnlCls, `Options ${floatStr} · 正股 ${eqStr}`)}
-            ${cell("Average Delta · 平均 Delta", avgDelta != null ? avgDelta.toFixed(2) : "—", "", "Contract-weighted completed trades · 按已完成交易张数加权")}
+            ${cell("Average Delta · 平均 Delta", avgDelta != null ? avgDelta.toFixed(2) : "—", "", "已完成交易，按张数加权")}
           </div>
           <div class="opts-ws-grid opts-ws-grid-6">
-            ${cell("Win Rate · 胜率", winRate, winTotal > 0 && wins / winTotal >= 0.6 ? "up" : "down", `${wins} winning trades / ${winTotal} completed trades · 按交易笔数`)}
-            ${cell("Premium Captured · 权利金保留率", captureRate != null ? captureRate.toFixed(1) + "%" : "—", captureRate != null && captureRate >= 75 ? "up" : "", `${fmt.usd(settledGross)} completed gross credit · 已完成权利金`)}
+            ${cell("Win Rate · 胜率", winRate, winTotal > 0 && wins / winTotal >= 0.6 ? "up" : "down", `${wins} 胜 / 共 ${winTotal} 笔`)}
+            ${cell("Premium Captured · 权利金保留率", captureRate != null ? captureRate.toFixed(1) + "%" : "—", captureRate != null && captureRate >= 75 ? "up" : "", `已完成权利金 ${fmt.usd(settledGross)}`)}
             ${cell("Capital at Risk · 占用资金", fmt.usd(totalOccupied), "", openTotalQty ? `未平仓${openTotalQty}张` : "")}
           </div>
         </div>
@@ -11174,7 +11263,7 @@ function rsAdjustGrade(grade, rsResult) {
       </tr>`;
     }).join("");
     return `<div style="overflow-x:auto;margin-top:8px">
-      <table style="width:100%;border-collapse:collapse;font-size:11.5px;min-width:480px">
+      <table class="grade-tbl" style="width:100%;border-collapse:collapse;font-size:11.5px">
         <thead><tr style="color:var(--fg-3);border-bottom:1px solid var(--line)">
           <th style="text-align:left;padding:0 8px 6px 0;font-weight:500">${firstColLabel}</th>
           <th style="text-align:right;padding:0 8px 6px;font-weight:500">数量</th>
@@ -12314,9 +12403,10 @@ function rsAdjustGrade(grade, rsResult) {
       const sorted = simSortKey === c.id ? "sorted" : "";
       const label = (simActiveTab === "closed" && c.id === "last") ? "平仓价"
                   : (simActiveTab === "closed" && c.id === "pnl")  ? "盈亏"
+                  : (c.id === "closedAt" && isPhone()) ? "日期"
                   : c.label;
       return `<th class="${c.r ? "right" : ""} ${sorted}" data-simcol="${c.id}">${label}</th>`;
-    }).join("") + `<th class="th-actions" style="width:${_simActionsW}px"></th>`;
+    }).join("") + (isPhone() ? "" : `<th class="th-actions" style="width:${_simActionsW}px"></th>`);
     $$("[data-simcol]", thead).forEach(th => th.addEventListener("click", () => {
       const col = th.dataset.simcol;
       if (simSortKey === col) simSortDir *= -1; else { simSortKey = col; simSortDir = -1; }
@@ -12410,7 +12500,7 @@ function rsAdjustGrade(grade, rsResult) {
       const isSel = tradeKey(h) === tradeKey({ sym: simSelectedSym, entry: simSelectedEntry, cost: simSelectedCost }) ? "selected" : "";
       const cells = cols.map(c => renderCell(h, c.id)).join("");
       const flagCls = h.flagged ? "flagged" : "";
-      const actions = simActiveTab === "open"
+      const actions = isPhone() ? "" : simActiveTab === "open"
         ? `<td style="width:72px;padding:6px 4px"><div class="row-actions">
              <button class="sim-flag-btn ${flagCls}" data-sym="${h.sym}" title="候选标记"><svg width="9" height="9" viewBox="0 0 24 24" fill="${h.flagged ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></button>
              <button class="close-pos-btn" data-sym="${h.sym}" title="平仓"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg></button>
@@ -12537,7 +12627,7 @@ function rsAdjustGrade(grade, rsResult) {
           const entryD  = h.entry?.slice(0, 10) || "—";
           const pnlDollar = h.pnlDollar ?? 0;
           const pnlCls    = pnlDollar >= 0 ? "up" : "down";
-          const pnlPct    = h.pnlPct ?? 0;
+          const pnlPct    = (h.pnlPct ?? 0) * 100;   // h.pnlPct 存的是小数
           return `<div class="tl-row">
             <div>
               <div class="tl-sym">${h.sym}</div>
@@ -13247,10 +13337,11 @@ function rsAdjustGrade(grade, rsResult) {
     const yLabelHTML = [0.75, 0.5, 0.25].map(t => {
       const v    = minV + rng * t;
       const topP = (sy(v) / h * 100).toFixed(1);
-      const lbl  = Math.abs(v) >= 10000 ? `$${(v/1000).toFixed(0)}k`
-                 : Math.abs(v) >= 1000  ? `$${(v/1000).toFixed(1)}k`
+      // 小数位按刻度间距定：区间窄时三条线都写成「$125k」等于没有刻度
+      const step = rng * 0.25;
+      const lbl  = Math.abs(v) >= 1000 ? `$${(v/1000).toFixed(step >= 1000 ? 0 : step >= 100 ? 1 : 2)}k`
                  : `$${Math.round(v)}`;
-      return `<span style="position:absolute;right:3px;top:${topP}%;transform:translateY(-50%);font-size:10px;color:var(--fg-3);font-family:var(--f-mono);line-height:1;pointer-events:none">${lbl}</span>`;
+      return `<span style="position:absolute;left:3px;top:${topP}%;transform:translateY(-50%);font-size:10px;color:var(--fg-3);font-family:var(--f-mono);line-height:1;pointer-events:none;z-index:1;background:color-mix(in oklch,var(--bg-1) 78%,transparent);padding:1px 3px;border-radius:3px">${lbl}</span>`;
     }).join("");
 
     // X-axis labels as HTML flex row
@@ -13468,8 +13559,8 @@ function rsAdjustGrade(grade, rsResult) {
         <div class="rhero-row">
           ${rheroStat("已实现盈亏", total ? fmt.signed(Math.round(totalPnl)) : "—", fmt.sign(totalPnl), total ? `${total} 笔已平仓` : "暂无数据")}
           ${rheroStat("资金加权收益率", weightedPct !== null ? (weightedPct >= 0 ? "+" : "") + weightedPct.toFixed(1) + "%" : "—", weightedPct !== null ? fmt.sign(weightedPct) : "", "可与大盘同期同层对比")}
-          ${rheroStat("总体胜率", winRate !== null ? winRate + "%" : "—", parseFloat(winRate) >= 50 ? "up" : "down", total ? `${wins.length}胜 / ${losses.length}负${evens.length > 0 ? ` / ${evens.length}平` : ""}` : "")}
-          ${rheroStat("历史回撤", realPeak > 0 ? "−" + realDdPct.toFixed(1) + "%" : "—", realDdPct > 0 ? "down" : "", realPeak > 0 ? `峰值 ${fmt.signed(Math.round(realPeak))}` : "尚未产生正向峰值")}
+          ${rheroStat("总体胜率", winRate !== null ? winRate + "%" : "—", winRate === null ? "" : parseFloat(winRate) >= 50 ? "up" : "down", total ? `${wins.length}胜 / ${losses.length}负${evens.length > 0 ? ` / ${evens.length}平` : ""}` : "")}
+          ${rheroStat("历史回撤", realPeak > 0 ? (realDdPct >= 0.05 ? "−" : "") + realDdPct.toFixed(1) + "%" : "—", realDdPct >= 0.05 ? "down" : "", realPeak > 0 ? `峰值 ${fmt.signed(Math.round(realPeak))}` : "尚未产生正向峰值")}
         </div>
 
         <div class="simb-subtitle">
@@ -14062,7 +14153,7 @@ function rsAdjustGrade(grade, rsResult) {
           <div class="eq-bar-track"><div class="eq-bar-fill actual ${actualCls}" style="width:${actualW}%"></div></div>
           <span class="eq-bar-val ${actualCls}">${fmt.signed(Math.round(actualPnl))}</span>
         </div>
-        <div class="eq-loss-line">损耗 <span class="loss">−$${Math.round(leftOnTable).toLocaleString("en-US")}</span></div>
+        <div class="eq-loss-line">损耗 ${Math.round(leftOnTable) > 0 ? `<span class="loss">−$${Math.round(leftOnTable).toLocaleString("en-US")}</span>` : `<span>$0</span>`}</div>
       </div>`;
     }).join("");
 
@@ -19286,10 +19377,25 @@ function rsAdjustGrade(grade, rsResult) {
     }));
   }
 
+  function marketLoadFailed(el, hadContent) {
+    if (hadContent) { toast("市场数据刷新失败，页面上是上一次的结果", "warn"); return; }
+    el.innerHTML = `<div class="mkt-loading mkt-fail"><span>市场数据暂时拿不到</span><button class="btn" type="button">重试</button></div>`;
+    el.querySelector("button").addEventListener("click", fetchMarketData);
+  }
+  function marketSkeletonHTML() {
+    return `<div class="page-topbar"><div class="page-title"><span class="page-title-en">Market</span><span class="page-title-zh">市场</span></div></div>
+      <div class="mv-skel mkt-skel" role="status" aria-label="正在加载市场数据">
+        <i style="height:58px"></i><i style="height:210px"></i>
+        <div class="mkt-skel-2"><i style="height:140px"></i><i style="height:140px"></i></div>
+        <i style="height:260px"></i>
+      </div>`;
+  }
   async function fetchMarketData() {
     const el = $("#market-content");
     if (!el) return;
-    el.innerHTML = `<div class="mkt-loading"><span>Loading market data…</span></div>`;
+    // 已经有内容就先留着旧的，在后台换新，不再每次进页面都清空整页
+    const hadContent = !!el.querySelector("#sector-rotation");
+    if (!hadContent) el.innerHTML = marketSkeletonHTML();
     try {
       // The cycle card shows one trading year (252 sessions). EMA200 needs 200 sessions
       // before it produces its first value, so the request reaches back far enough to
@@ -19404,7 +19510,7 @@ function rsAdjustGrade(grade, rsResult) {
       const rsiChg = rsiPrev != null && rsiPrev !== 0 ? +((rsi - rsiPrev) / rsiPrev * 100).toFixed(2) : null;
 
       if (vix === 0 && vxn === 0 && rsi === 0) {
-        el.innerHTML = `<div class="mkt-loading">无法加载数据，请稍后再试</div>`;
+        marketLoadFailed(el, hadContent);
         return;
       }
 
@@ -19469,7 +19575,10 @@ function rsAdjustGrade(grade, rsResult) {
       // 宽度背离：等权 vs 市值加权，用的是上面那一次 history 请求的结果，无额外调用
       _cycBreadth = cycBreadth(histResults);
       const breadth = buildBreadth(histRes.status === "fulfilled" ? histRes.value : null, { VOO: vooLive, RSP: rspLive });
+      // 简报卡与板块区由各自的请求填充，重渲染时把已有的节点原样接回去，不闪空
+      const keep = hadContent ? ["market-brief", "sector-rotation"].map(id => document.getElementById(id)) : [];
       renderMarket({ vix, vxn, fg, rsi, vixChg, vxnChg, vixAbs, vxnAbs, fgAbs, fgChg, rsiAbs, rsiChg, vixEMA10, vixTrend, vxnEMA10, vxnTrend, axes, phase, pending, advice, next, breadth, fgMissing, fgNote });
+      keep.forEach(n => { if (n) document.getElementById(n.id)?.replaceWith(n); });
       // AI brief context: pass the three-axis combined recommendation + direction/sentiment/posMax.
       const mktCtx = {
         vix, fg: fgMissing ? null : fg, rsi, regime: `${axes.combined.headline} · ${axes.combined.state}`, vixTrend, indices,
@@ -19482,7 +19591,7 @@ function rsAdjustGrade(grade, rsResult) {
         .then(sectors => { _lastMktCtx = { ...mktCtx, sectors }; initMarketBriefCard(_lastMktCtx); })
         .catch(()    => initMarketBriefCard(mktCtx));
     } catch (e) {
-      el.innerHTML = `<div class="mkt-loading">Error: ${e.message}</div>`;
+      console.error("[market]", e); marketLoadFailed(el, hadContent);
     }
   }
 
@@ -19611,7 +19720,8 @@ function rsAdjustGrade(grade, rsResult) {
       // Encode: sym:pnlPct:rMult:days:status:earnings:trimInfo
       // trimInfo format: "{trimPct}p{avgR}R" e.g. "33p+1.5R" = 33% already closed at avg +1.5R
       const holdStr = HOLDINGS.map(h => {
-        const pnl  = h.pnlPct  != null ? h.pnlPct.toFixed(1)  : "0";
+        // h.pnlPct 存的是小数（0.136 = 13.6%），服务端按百分数读——不乘 100 等于告诉 AI 每笔都在 0% 附近
+        const pnl  = h.pnlPct  != null ? (h.pnlPct * 100).toFixed(1)  : "0";
         const r    = h.rMult   != null ? h.rMult.toFixed(1)   : "0";
         const d    = h.days    ?? 0;
         // h.status 是个从来没有人写入的遗留字段，此前这里恒为 "ok"，等于告诉 AI
@@ -20242,7 +20352,7 @@ function rsAdjustGrade(grade, rsResult) {
   async function fetchSectorData() {
     const el = $("#sector-rotation");
     if (!el) return;
-    el.innerHTML = `<div class="mkt-loading" style="padding:28px 20px">加载板块数据…</div>`;
+    if (!sectorData) el.innerHTML = `<div class="mkt-loading" style="padding:28px 20px">加载板块数据…</div>`;
     try {
       // 95 calendar days ~= 65 trading days, right at calcEtfStats' minimum for the
       // 5-day slope (needs 65 trading bars) — a holiday-heavy stretch could dip
@@ -20251,7 +20361,7 @@ function rsAdjustGrade(grade, rsResult) {
       const syms = [BENCH_SYM, ...SECTOR_ETFS.map(e => e.sym)];
       const res  = await fetch(`/api/history?symbols=${syms.map(encodeURIComponent).join(",")}&from=${from}`);
       const data = await res.json();
-      if (!data?.results) { el.innerHTML = `<div class="mkt-loading">无法加载板块数据</div>`; return; }
+      if (!data?.results) { if (!sectorData) el.innerHTML = `<div class="mkt-loading">无法加载板块数据</div>`; return; }
 
       const vooRaw = data.results[BENCH_SYM] || {};
       const vooCloses = Object.keys(vooRaw).sort().map(k => vooRaw[k]);

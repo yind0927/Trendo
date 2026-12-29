@@ -806,15 +806,7 @@
   .tape .ti .p{ color: var(--fg-0);}
   .tape .ti .c{ font-size: 10.5px; }
 
-  /* corner brackets on panels */
   .panel{ position: relative; }
-  .panel::before, .panel::after,
-  .panel > .br-tl, .panel > .br-br{
-    content:""; position: absolute; width: 10px; height: 10px;
-    border-color: var(--accent); pointer-events: none; opacity: .55;
-  }
-  .panel::before{ top: -1px; left: -1px; border-top: 1px solid; border-left: 1px solid; }
-  .panel::after{ bottom: -1px; right: -1px; border-bottom: 1px solid; border-right: 1px solid; }
 
   /* section frame labels (editorial) */
   .section-label{
@@ -4472,7 +4464,7 @@
        further right than the label above it — visibly off on a phone, where the two sit
        only a few px apart vertically. Indent only the labels that actually precede a
        panel; the ones above flush grids (#overview et al.) must stay put. */
-    .sim-section-label:has(+ .panel) {
+    .sim-section-label:has(+ .panel > .panel-head) {
       padding-left: calc(1px + var(--panel-inset));
       padding-right: calc(1px + var(--panel-inset));
     }
@@ -5512,7 +5504,7 @@
   /* Market 页分区：同一套分区标题，区内模块间距统一 20px，区与区之间 36px */
   .mkt-sec { margin: 50px 0 16px; }
   .mkt-sec:first-of-type { margin-top: 0; }
-  #market-content > .page-topbar { margin-bottom: 4px; }
+  #market-content > .page-topbar { margin-bottom: 14px; }
   .mkb-rules-intro { font-size: 11px; line-height: 1.6; color: var(--fg-3); padding: 10px 12px; border-bottom: 1px solid var(--line); }
   #market-content .mkt-card, #market-content .brief-card, #market-content .cyc-card { margin-bottom: 20px; }
   #market-content .mkt-row .mkt-card { margin-bottom: 0; }
@@ -5816,7 +5808,7 @@
     background: var(--bg-0);
     display: flex; align-items: center; justify-content: center;
     flex-direction: column;
-    animation: splashOut 0.5s ease 1.6s forwards;
+    animation: splashOut 0.35s ease 0.8s forwards;
     pointer-events: none;
   }
   /* Demo mode banner */
@@ -5868,12 +5860,83 @@
     outline: 2px solid var(--accent) !important;
     outline-offset: 2px;
   }
+  /* ============ v944 · 全站细节统一 ============ */
+  .modal { overscroll-behavior: contain; }
+  .modal:focus { outline: none !important; }
+  /* 弹窗打开时背景不跟着滚；手机端抽屉是整屏，同样锁住 */
+  html:has(body.modal-open) { overflow: hidden; scrollbar-gutter: stable; }
+  .drawer .drawer-body { overscroll-behavior: contain; }
+  .wl-list-hd { max-width: 960px; margin: 0 auto; padding: 0 20px; }
+  .desk-foot { text-align: center; color: var(--fg-3); font-size: 10.5px; margin-top: 8px; font-family: var(--f-mono); letter-spacing: .04em; }
+  .sim-section-label .ssl-zh, .sim-section-label .ssl-meta { white-space: nowrap; flex-shrink: 0; }
+  .sim-section-label .ssl-en { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .sim-section-label .ssl-rule { min-width: 16px; }
+  .event .when { min-width: 78px; }
+  .evt-src + .evt-src { margin-left: 0; }
+  table.sim-holdings td.right { text-align: right; }
+  table.sim-holdings th { font-size: var(--fs-small); font-weight: 500; letter-spacing: .06em; text-transform: uppercase; }
+  .grade-tbl { min-width: 480px; }
+  .cell-under { display: block; margin-top: 2px; font-size: 10.5px; font-weight: 400; color: var(--fg-3); }
+  /* 第一个分区紧跟页面标题，不再叠一层分区间距（:first-of-type 命中的是标题行那个 div，从没生效过） */
+  .tk .avatar img, .jc-ticker .avatar img { opacity: 0; }
+  .tk .avatar img.on, .jc-ticker .avatar img.on { opacity: 1; }
+  .page-topbar + .sim-section-label, #market-content > .page-topbar + .mkt-sec { margin-top: 0; }
+  /* 模拟仓出场质量：分区标题已经写了名字，卡片里不再重复一遍 */
+  #sim-eq-content > .analytics-card > .analytics-card-title:first-child { display: none; }
+  .mkt-skel i + i, .mkt-skel > i, .mkt-skel-2 { margin-bottom: 16px; }
+  .mkt-skel i { border-radius: 12px; }
+  .mkt-skel-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .mkt-skel-2 i { margin: 0 !important; }
+  .mkt-fail { flex-direction: column; }
+  @media (max-width: 768px) {
+    html:has(body.drawer-open) { overflow: hidden; }
+    /* 总览：总资产、仓位分布整行，中间四张 2×2，与模拟仓同一排法 */
+    .overview { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; }
+    .overview > * { grid-column: auto; }
+    .overview > #nav-card, .overview > .ov-alloc { grid-column: 1 / -1; }
+    .overview > .ov-card:not(#nav-card) .value { font-size: 22px; }
+    .ov-card .sub { white-space: normal; flex-wrap: wrap; padding-right: 0; overflow: visible; gap: 4px 6px; line-height: 1.45; }
+    .overview .ov-card .label { letter-spacing: .02em; white-space: nowrap; }
+    @media (max-width: 380px) {
+      .overview > .ov-card:not(#nav-card) .label { display: block; font-size: 9px; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; }
+      .overview > .ov-card:not(#nav-card) .value { font-size: 20px; }
+    }
+    /* 列表一屏放完，不横滑 */
+    table.holdings, table.sim-holdings,
+    table.holdings.closed-tab, table.sim-holdings.closed-tab { min-width: 0; }
+    table.holdings td, table.holdings th, table.sim-holdings td, table.sim-holdings th { padding: 9px 6px; }
+    table.holdings th:last-child, table.holdings td:last-child,
+    table.sim-holdings th:last-child, table.sim-holdings td:last-child { padding-right: 14px; }
+    table.holdings td.ticker .nm, table.sim-holdings td.ticker .nm { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+    table.holdings td.ticker .meta, table.sim-holdings td.ticker .meta { min-width: 0; }
+    /* 各页模块左右对齐同一条线 */
+    .insp-block, .wl-analyze-wrap, .wl-history, .wl-scoring-panel, .wl-list-hd, #wl-form-body, .insp-sep { padding-left: 0 !important; padding-right: 0 !important; }
+    .opts-ws-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border-radius: 8px; overflow: hidden; }
+    .opts-ws-rows > .opts-ws-grid { display: contents; }
+    /* 触控尺寸 */
+    .page-subtab { min-height: 34px; }
+    .filter-chip { min-height: 32px; }
+    .eq-sort-chip, .ec-period-btn, .sect-filter-btn, .sect-view-btn, .sect-sort, .mv-chip, .brief-gen-btn { box-sizing: border-box; min-height: 32px; }
+    .brief-gen-btn { display: inline-flex; align-items: center; }
+    /* 评级绩效：手机端去掉中位数一列，其余六列一屏放完 */
+    .grade-tbl { min-width: 0; }
+    .grade-tbl tr > :nth-child(4):not([colspan]) { display: none; }
+    .grade-tbl th, .grade-tbl td { padding-left: 3px !important; padding-right: 3px !important; white-space: nowrap; }
+    .opts-mini-btn { min-height: 32px; padding: 4px 11px; font-size: 11px; }
+    .cal-nav-btn, .hc-view-toggle { min-width: 34px; min-height: 34px; }
+    .tl-del { min-width: 34px; min-height: 34px; }
+    .nav-edit-btn, .sim-notional-edit-btn { position: relative; }
+    .nav-edit-btn::after, .sim-notional-edit-btn::after { content: ""; position: absolute; inset: -11px; }
+    .mobile-fab { transition: transform .22s cubic-bezier(.22,1,.36,1), opacity .18s ease; }
+    body.fab-hide .mobile-fab { transform: translateY(24px); opacity: 0; pointer-events: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .mobile-fab { transition: none; } }
 </style>
 <script>try{if(localStorage.getItem("trendo_auth_v1")==="1")document.documentElement.classList.add("authed")}catch(e){}</script>
 </head>
 <body data-density="medium" data-font="geist" data-theme="dark">
 
-<!-- Splash screen — auto-dismisses after ~2s -->
+<!-- Splash screen — auto-dismisses after ~1.2s -->
 <div id="splash-screen" aria-hidden="true">
   <div class="splash-brand">
     <div class="splash-wm">
@@ -5895,7 +5958,7 @@
 <script>
   (function(){
     var sp = document.getElementById("splash-screen");
-    if (sp) setTimeout(function(){ sp.remove(); }, 2100);
+    if (sp) setTimeout(function(){ sp.remove(); }, 1200);
   })();
 </script>
 
@@ -6350,14 +6413,14 @@
     <span class="ssl-zh">财报日历</span>
     <span class="ssl-en">Earnings Calendar</span>
     <span class="ssl-rule"></span>
-    <span class="ssl-meta">按日期排序 · 持仓 + 模拟仓</span>
+    <span class="ssl-meta">按日期排序</span>
   </div>
   <div class="panel">
     <div class="events" id="events"></div>
   </div>
 
-  <div style="text-align:center; color:var(--fg-3); font-size:10.5px; margin-top:8px; font-family:var(--f-mono); letter-spacing:0.08em">
-    SWING-DESK · 本地数据 · 报价延迟 ~15s · <span id="last-updated">更新于 13:51:43</span>
+  <div class="desk-foot">
+    报价延迟约 15 秒 · <span id="last-updated">更新于 13:51:43</span>
   </div>
 </main>
 <div class="page-end"><span class="page-end-rule"></span></div>
@@ -6415,7 +6478,7 @@
     <!-- Collapsible scoring rules panel -->
     <div id="wl-scoring-rules" class="wl-scoring-panel"></div>
     <!-- Watchlist Section -->
-    <div style="max-width:960px;margin:0 auto;padding:0 20px">
+    <div class="wl-list-hd">
       <div class="sim-section-label is-major" style="margin-top:20px">
         <span class="ssl-zh">自选列表</span>
         <button class="btn" id="wl-toggle-form" style="font-size:11px;padding:4px 10px;height:auto;margin-left:auto">+ 手动添加</button>
@@ -7177,8 +7240,8 @@
   </div>
 </div>
 
-<script src="data.js?v=943"></script>
-<script src="desk.js?v=943"></script>
+<script src="data.js?v=944"></script>
+<script src="desk.js?v=944"></script>
 <script>
 if ("serviceWorker" in navigator) {
   // Auto-reload when a new SW activates (skipWaiting in install + claim in activate
