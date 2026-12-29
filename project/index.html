@@ -5923,7 +5923,8 @@
     .opts-mini-btn { min-height: 32px; padding: 4px 11px; font-size: 11px; }
     .cal-nav-btn, .hc-view-toggle { min-width: 34px; min-height: 34px; }
     .tl-del { min-width: 34px; min-height: 34px; }
-    .nav-edit-btn, .sim-notional-edit-btn { position: relative; }
+    /* !important：本金按钮行内有 all:unset，会把定位冲回 static，::after 就会铺满整屏盖住所有点击 */
+    .nav-edit-btn, .sim-notional-edit-btn { position: relative !important; }
     .nav-edit-btn::after, .sim-notional-edit-btn::after { content: ""; position: absolute; inset: -11px; }
     .mobile-fab { transition: transform .22s cubic-bezier(.22,1,.36,1), opacity .18s ease; }
     body.fab-hide .mobile-fab { transform: translateY(24px); opacity: 0; pointer-events: none; }
@@ -7132,8 +7133,8 @@
   </div>
 </div>
 
-<script src="data.js?v=947"></script>
-<script src="desk.js?v=947"></script>
+<script src="data.js?v=948"></script>
+<script src="desk.js?v=948"></script>
 <script>
 if ("serviceWorker" in navigator) {
   // Auto-reload when a new SW activates (skipWaiting in install + claim in activate
