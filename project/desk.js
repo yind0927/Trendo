@@ -6915,11 +6915,19 @@ function rsAdjustGrade(grade, rsResult) {
   // updated, so returning to the book could un-hide a module the renderer had since
   // hidden. Neither can happen now: the renderers write inline display freely, and the
   // picks-mode rule overrides all of it for as long as that mode is on.
-  function setSimSubTab(tab) {
+  function setSimSubTab(tab, user) {
     if (_archView && tab !== "book") exitArchiveView(true);
     simSubTab = tab;
     const view = $("#sim-view"); if (!view) return;
-    $$("[data-sim-tab]").forEach(b => b.classList.toggle("active", b.dataset.simTab === tab));
+    $$("[data-sim-tab]").forEach(b => {
+      const on = b.dataset.simTab === tab;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+      b.tabIndex = on ? 0 : -1;
+    });
+    // 与灵感页同一规则：已经滚过页签行时切换，回到页签行，不落在新页中间
+    const bar = user && view.querySelector(".page-subtab-bar");
+    if (bar && bar.getBoundingClientRect().top < 0) bar.scrollIntoView({ block: "start" });
     view.dataset.subtab = tab;
     if (tab === "picks") { wireModelPicks(); renderModelPicks(); mpRefresh(); }
     else if (tab === "archive") renderArchivePanel();
@@ -7258,24 +7266,19 @@ function rsAdjustGrade(grade, rsResult) {
     wireModalA11y();
     wireFabAutoHide();
 
-    // Sim page sub-tabs (模拟仓 / 模型选股)
-    $$("[data-sim-tab]").forEach(btn => {
-      btn.addEventListener("click", () => setSimSubTab(btn.dataset.simTab));
-    });
-
-    // Inspirations sub-tabs (Preparation / Journal)
-    const inspTabs = $$("[data-insp-tab]");
-    inspTabs.forEach((btn, i) => {
-      btn.addEventListener("click", () => setInspSubTab(btn.dataset.inspTab, { user: true }));
-      // ← → Home End 在页签间移动（tablist 的标准键盘行为）
+    // 子页签：点击 + ← → Home End（tablist 的标准键盘行为），模拟仓与灵感页共用一份
+    const wireSubTabs = (tabs, go) => tabs.forEach((btn, i) => {
+      btn.addEventListener("click", () => go(btn));
       btn.addEventListener("keydown", e => {
         const k = e.key; if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(k)) return;
         e.preventDefault();
-        const j = k === "Home" ? 0 : k === "End" ? inspTabs.length - 1
-          : (i + (k === "ArrowRight" ? 1 : -1) + inspTabs.length) % inspTabs.length;
-        inspTabs[j].focus(); setInspSubTab(inspTabs[j].dataset.inspTab, { user: true });
+        const j = k === "Home" ? 0 : k === "End" ? tabs.length - 1
+          : (i + (k === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        tabs[j].focus(); go(tabs[j]);
       });
     });
+    wireSubTabs($$("[data-sim-tab]"), b => setSimSubTab(b.dataset.simTab, true));
+    wireSubTabs($$("[data-insp-tab]"), b => setInspSubTab(b.dataset.inspTab, { user: true }));
     setInspSubTab(inspSubTab, { render: false });
 
     $("#search-input").addEventListener("input", e => { query = e.target.value; renderTable(); });
@@ -11076,10 +11079,9 @@ function rsAdjustGrade(grade, rsResult) {
     const mktOpen = isUSMarketOpen();
     const hdr = $("#sim-pending-header");
     if (hdr) {
-      hdr.innerHTML = `挂单队列 · Pending Orders ${mktOpen
-        ? `<span class="pending-mkt-badge open">开盘中</span>`
-        : `<span class="pending-mkt-badge closed">休市</span>`}
-        <button id="pending-refresh-btn" title="立即检查" style="margin-left:auto;background:none;border:none;cursor:pointer;color:var(--fg-3);font-size:14px;padding:2px 6px;line-height:1;" onmouseenter="this.style.color='var(--accent)'" onmouseleave="this.style.color='var(--fg-3)'">↻</button>`;
+      hdr.innerHTML = `<span class="ssl-zh">挂单队列</span><span class="ssl-en">Pending Orders</span>
+        <span class="pending-mkt-badge ${mktOpen ? "open" : "closed"}">${mktOpen ? "开盘中" : "休市"}</span><span class="ssl-rule"></span>
+        <button class="ssl-collapse-btn" id="pending-refresh-btn" title="立即检查" aria-label="立即检查挂单">↻</button>`;
       const rb = document.getElementById("pending-refresh-btn");
       if (rb) rb.addEventListener("click", () => { lastPriceFetch = 0; fetchPrices(); });
     }
@@ -11116,7 +11118,7 @@ function rsAdjustGrade(grade, rsResult) {
       const typeCls   = order.orderType === "market" ? "market" : "limit";
       const priceHint = order.orderType === "limit" ? `限价 $${order.limitPrice?.toFixed(2)} · ` : "";
       const stopTarget = order.stop && order.target
-        ? `止损 $${order.stop} / 止盈 $${order.target}` : "";
+        ? `<span style="white-space:nowrap">止损 $${order.stop} / 止盈 $${order.target}</span>` : "";
       const st = fillState(order, "buy");
       return `
         <div class="pending-order-card" data-pending-id="${order.id}" title="${st.txt}">
@@ -12327,7 +12329,7 @@ function rsAdjustGrade(grade, rsResult) {
     const floatSubParts = [];
     if (avgOpenWinPct !== null)  floatSubParts.push(`<span class="up">盈均+${avgOpenWinPct}%</span>`);
     if (avgOpenLossPct !== null) floatSubParts.push(`<span class="down">亏均−${avgOpenLossPct}%</span>`);
-    const floatSub = floatSubParts.length ? floatSubParts.join(" · ") + ` · ${open}笔` : `${open} 笔持仓中`;
+    const floatSub = floatSubParts.length ? floatSubParts.join(" · ") : `${open} 笔持仓中`;
     const openCost = SIM_HOLDINGS.reduce((s, h) => s + (h.cost || 0) * (h.qty || 0), 0);
     // Time-weighted average capital utilization (open + closed combined)
     let avgUtil = null;
@@ -12360,7 +12362,7 @@ function rsAdjustGrade(grade, rsResult) {
           </button>
         </div>
         <div class="sim-card-value ${pnl + realizedPnl >= 0 ? 'up' : 'down'}">${fmt.usd(Math.round(nav))}</div>
-        <div class="sim-card-sub">基准 ${fmt.usd(simNotional)}${pnl !== 0 ? ` <span class="${fmt.sign(pnl)}" style="font-size:10px">${fmt.signed(Math.round(pnl))} 浮</span>` : ""}${realizedPnl !== 0 ? ` <span class="${fmt.sign(realizedPnl)}" style="font-size:10px">${fmt.signed(Math.round(realizedPnl))} 已</span>` : ""}</div>
+        <div class="sim-card-sub">基准 ${fmt.usd(simNotional)}${pnl !== 0 ? ` <span class="${fmt.sign(pnl)}" style="font-size:10px;white-space:nowrap">${fmt.signed(Math.round(pnl))} 浮</span>` : ""}${realizedPnl !== 0 ? ` <span class="${fmt.sign(realizedPnl)}" style="font-size:10px;white-space:nowrap">${fmt.signed(Math.round(realizedPnl))} 已</span>` : ""}</div>
       </div>
       <div class="sim-card">
         <div class="sim-card-label">模拟浮盈亏</div>
@@ -13469,7 +13471,6 @@ function rsAdjustGrade(grade, rsResult) {
     const avgHold   = total > 0 ? (closed.reduce((s, t) => s + (t.days || 0), 0) / total).toFixed(1) : null;
     const avgWinDays  = wins.length > 0   ? Math.round(wins.reduce((s, t) => s + (t.days || 0), 0) / wins.length) : null;
     const avgLossDays = losses.length > 0 ? Math.round(losses.reduce((s, t) => s + (t.days || 0), 0) / losses.length) : null;
-    const holdRatio   = avgWinDays !== null && avgLossDays > 0 ? (avgWinDays / avgLossDays).toFixed(1) : null;
     const avgWinPct  = wins.length > 0   ? (wins.reduce((s, t) => s + t.pnlFinal / Math.max(t.cost * t.qty, 1), 0) / wins.length * 100).toFixed(1) : null;
     const avgLossPct = losses.length > 0 ? (losses.reduce((s, t) => s + Math.abs(t.pnlFinal) / Math.max(t.cost * t.qty, 1), 0) / losses.length * 100).toFixed(1) : null;
 
@@ -13582,11 +13583,9 @@ function rsAdjustGrade(grade, rsResult) {
           ${rheroStat("平均收益率", realAvgPct !== null ? (realAvgPct >= 0 ? "+" : "") + realAvgPct.toFixed(1) + "%" : "—", realAvgPct !== null ? fmt.sign(realAvgPct) : "", "逐笔简单平均，每笔等权")}
           ${rheroStat("中位数收益率", realMedPct !== null ? (realMedPct >= 0 ? "+" : "") + realMedPct.toFixed(1) + "%" : "—", realMedPct !== null ? fmt.sign(realMedPct) : "", "不受极端单笔影响")}
           ${rheroStat("平均持仓",
-            holdRatio !== null ? holdRatio + "x" : avgHold !== null ? avgHold + " 天" : "—",
-            holdRatio !== null ? (parseFloat(holdRatio) >= 1.5 ? "up" : parseFloat(holdRatio) >= 1 ? "" : "down") : "",
+            avgHold !== null ? avgHold + " 天" : "—", "",
             avgWinDays !== null || avgLossDays !== null
-              ? `盈 ${avgWinDays ?? "—"}d · 亏 ${avgLossDays ?? "—"}d`
-              : avgHold !== null ? `均 ${avgHold}d` : "")}
+              ? `盈利单 ${avgWinDays ?? "—"} 天 · 亏损单 ${avgLossDays ?? "—"} 天` : "")}
         </div>
 
         <div class="simb-subtitle">
@@ -13632,7 +13631,7 @@ function rsAdjustGrade(grade, rsResult) {
             <div class="analytics-card-sub" style="display:flex;align-items:baseline;gap:0;flex-wrap:wrap">
               <span class="mono" style="font-size:15px;font-weight:700;color:var(--fg-0)">${fmt.usd(Math.round(currentPortfolioValue))}</span>
               <span class="mono ${fmt.sign(totalPnlDisplay)}" style="font-size:11px;margin-left:6px">${fmt.signed(Math.round(totalPnlDisplay))}</span>
-              ${pChg !== 0 ? `<span class="mono ${pCls}" style="font-size:11px;margin-left:10px;padding-left:10px;border-left:1px solid var(--line)">${pLbl} ${pChg >= 0 ? "+" : ""}${pPct.toFixed(1)}% (${fmt.signed(Math.round(pChg))})</span>` : ""}
+              ${pChg !== 0 ? `<span class="mono ${pCls}" style="font-size:11px;margin-left:10px;padding-left:10px;border-left:1px solid var(--line)">${pLbl} ${pChg >= 0 ? "+" : ""}${pPct.toFixed(Math.abs(pPct) < 0.1 ? 2 : 1)}% (${fmt.signed(Math.round(pChg))})</span>` : ""}
             </div>
           </div>
           <div class="ec-period-seg">
@@ -13659,7 +13658,7 @@ function rsAdjustGrade(grade, rsResult) {
 
       <div class="analytics-card" style="margin-bottom:14px">
         ${atitle("行业贡献", "Sector Contribution")}
-        <div class="analytics-card-sub">按 bx.sector 汇总已实现盈亏 · 从盈利到亏损排序</div>
+        <div class="analytics-card-sub">按板块汇总已实现盈亏 · 从盈利到亏损排序</div>
         <div class="simb-table" style="margin-top:8px">${simbBarRows(sectorContributionRows(realItems), r => r.label)}</div>
       </div>
 
@@ -19524,7 +19523,7 @@ function rsAdjustGrade(grade, rsResult) {
       ${mkBreadthHTML(breadth)}
       <div class="mkt-playbook-ref">
         <details>
-          <summary>市场模型详情 · 点击展开</summary>
+          <summary class="mkp-sub"><i class="mkp-fold-arrow">▸</i><span>市场模型详情</span><em>Model Reference</em></summary>
           ${mkPlaybookHTML()}
         </details>
       </div>
@@ -20295,10 +20294,10 @@ function rsAdjustGrade(grade, rsResult) {
     }
     const slope = linregSlope(recent);
     let state, stateColor, stateClass;
-    if      (a20 > 0 && a60 > 0)  { state = "主升 ✅"; stateColor = "var(--up)"; stateClass = "sect-up";    }
-    else if (a20 > 0 && a60 <= 0) { state = "启动 🟠"; stateColor = "var(--orange)"; stateClass = "sect-start"; }
-    else if (a20 <= 0 && a60 > 0) { state = "降温 🧊"; stateColor = "var(--accent)"; stateClass = "sect-cool";  }
-    else                           { state = "弱势 ❌"; stateColor = "var(--down)"; stateClass = "sect-weak";  }
+    if      (a20 > 0 && a60 > 0)  { state = "主升"; stateColor = "var(--up)"; stateClass = "sect-up";    }
+    else if (a20 > 0 && a60 <= 0) { state = "启动"; stateColor = "var(--orange)"; stateClass = "sect-start"; }
+    else if (a20 <= 0 && a60 > 0) { state = "降温"; stateColor = "var(--accent)"; stateClass = "sect-cool";  }
+    else                           { state = "弱势"; stateColor = "var(--down)"; stateClass = "sect-weak";  }
     return {
       retF:  +(retF  * 100).toFixed(2),
       retS:  +(retS  * 100).toFixed(2),
