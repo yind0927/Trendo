@@ -2,16 +2,16 @@
 // GET /api/earnings?sym=NVDA        → { date, error? }
 // GET /api/earnings?syms=NVDA,AMD   → { results: { NVDA: { date, error? } } }（一次最多 15 个）
 //
-// 来源：Finnhub 财报日历 → Yahoo calendarEvents。Finnhub 免费额度每分钟 60 次、与行情轮询
-// 共用，持仓多时很容易撞 429，所以：
-// ① 查到的结果（含「确实没有」）存 Redis 一天，当天再问不走上游；
-// ② **「没查到」与「查询失败」分开**：失败带 error、不缓存，否则一次限流会被当成
-//    「这只票没有财报」存上一天（旧版就是这么让日历整块变空的）；
-// ③ 上游失败但存档里的日期还没过，就先返回存档。
+// 主来源是**整张日历一次拉回**：Alpha Vantage 的 EARNINGS_CALENDAR 一次请求返回未来 3 个月
+// 全部公司；拿不到再用 Finnhub 按周拉整张表。存 Redis 一天，与持仓只数无关。
+// 按代码逐只问 Finnhub 只作补缺——它每分钟 60 次、与行情轮询共用，持仓一多必撞 429。
+// **「没查到」与「查询失败」分开**：整张表完整而里面没有 = 还没公布（date:null）；
+// 表不完整又没查到才算失败，带 error、不缓存。
 
-const KEY = "trendo:earnings_v1";
+const KEY = "trendo:earnings_v2", CAL = "trendo:earncal_v1";
 const DAY = 86400000;
 const etDay = ms => new Date(ms).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+const why = (src, e) => `${src} ${e.name === "TimeoutError" ? "超时" : e.message}`;
 
 async function kv(cmds) {
   const url = process.env.KV_REST_API_URL, token = process.env.KV_REST_API_TOKEN;
@@ -37,13 +37,39 @@ async function finnhub(sym, today, to, token) {
   // 上游不保证按日期升序，不能直接取第一条
   return list.filter(e => e.symbol === sym && e.date >= today).map(e => e.date).sort()[0] || null;
 }
-async function yahoo(sym, today) {
-  const r = await fetch(
-    `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(sym)}?modules=calendarEvents`,
-    { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(4000) });
-  if (!r.ok) throw new Error(`Yahoo HTTP ${r.status}`);
-  const d = (await r.json()).quoteSummary?.result?.[0]?.calendarEvents?.earnings?.earningsDate || [];
-  return d.map(x => etDay(x.raw * 1000)).filter(x => x >= today).sort()[0] || null;
+// 整张表：{ m: {代码: 最近一次日期}, full: 是否完整 }
+async function calAlpha(today) {
+  const key = process.env.ALPHAVANTAGE_API_KEY || "demo";   // demo 就是官方文档里这个接口的示例写法
+  const r = await fetch(`https://www.alphavantage.co/query?function=EARNINGS_CALENDAR&horizon=3month&apikey=${key}`,
+    { signal: AbortSignal.timeout(12000) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const lines = (await r.text()).split(/\r?\n/);
+  if (!/^symbol,/i.test(lines[0]) || lines.length < 500) throw new Error("返回的不是日历");
+  const m = {};
+  for (const l of lines.slice(1)) {
+    const sym = l.slice(0, l.indexOf(",")), d = /,(\d{4}-\d\d-\d\d),/.exec(l)?.[1];   // 公司名里可能有逗号
+    if (sym && d && d >= today && (!m[sym] || d < m[sym])) m[sym] = d;
+  }
+  return { m, full: true };
+}
+async function calFinnhub(now, token) {
+  const m = {}, weeks = Array.from({ length: 14 }, (_, i) => i); let full = true, ok = 0, err = null;
+  await Promise.all([0, 1, 2, 3].map(async () => {
+    while (weeks.length && err?.message !== "HTTP 429") {
+      const i = weeks.shift();
+      try {
+        const r = await fetch(`https://finnhub.io/api/v1/calendar/earnings?from=${etDay(now + i * 7 * DAY)}&to=${etDay(now + (i * 7 + 6) * DAY)}&token=${token}`,
+          { signal: AbortSignal.timeout(6000) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const list = (await r.json()).earningsCalendar || [];
+        if (list.length >= 1500) full = false;              // 单次上限，可能被截断
+        ok++;
+        for (const e of list) if (e.symbol && e.date && (!m[e.symbol] || e.date < m[e.symbol])) m[e.symbol] = e.date;
+      } catch (e) { err = e; full = false; }
+    }
+  }));
+  if (!ok) throw err || new Error("没有数据");
+  return { m, full };
 }
 
 export default async function handler(req, res) {
@@ -54,27 +80,45 @@ export default async function handler(req, res) {
 
   const now = Date.now(), today = etDay(now), to = etDay(now + 365 * DAY);
   const token = process.env.FINNHUB_API_KEY;
-  const [stored] = await kv([["HMGET", KEY, ...syms]]);
-  const results = {}, writes = [];
-  let limited = false;          // 撞上限流后这一批不再打 Finnhub
+  const parse = s => { try { return s ? JSON.parse(s) : null; } catch (_) { return null; } };
+  const [stored, calRaw] = await kv([["HMGET", KEY, ...syms], ["GET", CAL]]);
+  const saved = Object.fromEntries(syms.map((s, i) => [s, parse(Array.isArray(stored) ? stored[i] : null)]));
+  const results = {}, writes = [], errs = [];
+  const good = o => o && o.d && o.d >= today;
+  for (const s of syms) {
+    const o = saved[s];
+    if (o && now - o.at < DAY && (good(o) || !o.d)) results[s] = { date: o.d || null };
+  }
+  let todo = syms.filter(s => !results[s]);
 
-  const one = async (sym, raw) => {
-    let old = null; try { old = raw ? JSON.parse(raw) : null; } catch (_) {}
-    const oldOk = old && old.d && old.d >= today;
-    if (old && now - old.at < DAY && (oldOk || !old.d)) { results[sym] = { date: old.d || null }; return; }
-    const errs = []; let date = null, sure = false;
-    if (!token) errs.push("未配置 FINNHUB_API_KEY");
-    else if (limited) errs.push("Finnhub HTTP 429");
-    else try { date = await finnhub(sym, today, to, token); sure = true; }
-    catch (e) { if (e.status === 429) limited = true; errs.push(e.status ? e.message : `Finnhub ${e.name === "TimeoutError" ? "超时" : e.message}`); }
-    if (!date) try { date = await yahoo(sym, today); if (date) sure = true; }
-    catch (e) { errs.push(e.name === "TimeoutError" ? "Yahoo 超时" : e.message); }
-    if (sure) { results[sym] = { date }; writes.push(["HSET", KEY, sym, JSON.stringify({ d: date, at: now })]); }
-    else if (oldOk) results[sym] = { date: old.d };
-    else results[sym] = { date: null, error: errs.join("；") || "上游没有返回数据" };
-  };
-  const queue = syms.map((s, i) => [s, Array.isArray(stored) ? stored[i] : null]);
-  await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await one(...queue.shift()); }));
+  if (todo.length) {
+    let cal = parse(calRaw);
+    if (!cal || now - cal.at > (cal.full ? DAY : DAY / 24)) {
+      let next = null;
+      try { next = await calAlpha(today); } catch (e) { errs.push(why("Alpha Vantage", e)); }
+      if (!next && token) try { next = await calFinnhub(now, token); } catch (e) { errs.push(why("Finnhub", e)); }
+      if (next) { cal = { ...next, at: now }; writes.push(["SET", CAL, JSON.stringify(cal), "EX", 14 * 86400]); }
+      else if (cal) cal.full = false;                       // 旧表里的日期还能用，但「没有」不算数
+    }
+    const put = (s, d) => { results[s] = { date: d }; writes.push(["HSET", KEY, s, JSON.stringify({ d, at: now })]); };
+    const inCal = s => cal && [s, s.replace(".", "-"), s.replace("-", ".")].map(k => cal.m[k]).find(d => d && d >= today);
+    for (const s of todo) { const d = inCal(s); if (d) put(s, d); }
+    todo = todo.filter(s => !results[s]);
+
+    // 表里没有的再逐只问一次；撞上限流就停
+    let stop = !token;
+    const queue = [...todo];
+    await Promise.all([0, 1, 2].map(async () => {
+      while (queue.length) {
+        const s = queue.shift(); let sure = false, d = null;
+        if (!stop) try { d = await finnhub(s, today, to, token); sure = true; }
+        catch (e) { if (e.status === 429) stop = true; errs.push(e.status ? e.message : why("Finnhub", e)); }
+        if (d || sure || cal?.full) put(s, d);
+        else if (good(saved[s])) results[s] = { date: saved[s].d };
+        else results[s] = { date: null, error: [...new Set(errs)].join("；") || "上游没有返回数据" };
+      }
+    }));
+  }
   await kv(writes);
 
   const failed = Object.values(results).some(r => r.error);

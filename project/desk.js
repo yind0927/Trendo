@@ -4190,9 +4190,9 @@ function rsAdjustGrade(grade, rsResult) {
   // 给现持仓 + 模拟仓批量补财报日期（ETF / 加密没有财报，不查）。按代码缓存 24 小时，日期过了就重查。
   // **只缓存「查到了」和「确实没有」**：请求失败（限流、超时）不进缓存，记在 _earn.fails 里由模块
   // 如实写出来，一分钟后自动再试、最多 3 轮。旧版把失败也当「没有」存一天，日历会整块空着。
-  const EARN_CACHE = "trendo_earnings_cache_v2";
-  const _earn = { busy: false, again: false, fails: {}, tries: 0, timer: 0 };
-  try { localStorage.removeItem("trendo_earnings_cache_v1"); } catch (_) {}
+  const EARN_CACHE = "trendo_earnings_cache_v3";
+  const _earn = { busy: false, again: false, none: [], fails: {}, tries: 0, timer: 0 };
+  try { ["v1", "v2"].forEach(v => localStorage.removeItem("trendo_earnings_cache_" + v)); } catch (_) {}
 
   async function fetchAllEarnings(force) {
     if (_earn.busy) { _earn.again = true; return; }     // 途中云同步换了持仓：跑完再补一轮
@@ -4208,6 +4208,7 @@ function rsAdjustGrade(grade, rsResult) {
         const d = cache[h.sym]?.date;
         if (d && parseLocalDate(d) >= today && h.earnings !== d) { h.earnings = d; n++; }
       });
+      _earn.none = [...new Set(all().filter(h => cache[h.sym] && !cache[h.sym].date).map(h => h.sym))];
       if (n) { saveDerived(); renderTable(); renderSimTable(); }   // 派生字段，不推高 savedAt
       renderEvents();
     };
@@ -4359,10 +4360,13 @@ function rsAdjustGrade(grade, rsResult) {
 
     // 空着的原因要写出来：查询中 / 查询失败 / 真的没有，三种看起来不能一样
     const fails = Object.keys(_earn.fails);
-    const old = [...new Set(stale)].filter(s => !fails.includes(s));
+    const dated = new Set(entries.map(e => e.h.sym));
+    const none = [...new Set([...stale, ..._earn.none])].filter(s => !fails.includes(s) && !dated.has(s));
+    const names = a => a.slice(0, 8).join("、") + (a.length > 8 ? ` 等 ${a.length} 只` : "");
     const note = _earn.busy ? "正在查询财报日期…"
-      : fails.length ? `${fails.length} 只没查到财报日期：${fails.slice(0, 6).join("、")}${fails.length > 6 ? " 等" : ""}（${_earn.fails[fails[0]]}）<button class="btn" id="events-retry">重试</button>`
-      : old.length ? `${old.join("、")} 的上次财报已过，下一次日期尚未公布` : "";
+      : [none.length ? `下次日期未公布：${names(none)}` : "",
+         fails.length ? `查询失败：${names(fails)}（${_earn.fails[fails[0]]}）<button class="btn" id="events-retry">重试</button>` : ""]
+        .filter(Boolean).join("<br>");
     const staleNote = note ? `<div class="events-stale">${note}</div>` : "";
     const wire = () => el.querySelector("#events-retry")?.addEventListener("click", () => { _earn.tries = 0; fetchAllEarnings(true); });
 
@@ -7088,7 +7092,7 @@ function rsAdjustGrade(grade, rsResult) {
       if (html === _bp.sig && el.firstChild) return false;
       _bp.sig = html;
       // 加载 / 失败 / 空态也带同一行标题，内容到了之后下面的东西不会整体下移
-      el.innerHTML = html.includes("sim-section-label") ? html : `<div class="sim-section-label"><span class="ssl-zh">多空表现</span><span class="ssl-en">Long / Short</span><span class="ssl-rule"></span></div>` + html;
+      el.innerHTML = html.includes("sim-section-label") ? html : `<div class="sim-section-label"><span class="ssl-zh">多空表现</span><span class="ssl-en">History Performance</span><span class="ssl-rule"></span></div>` + html;
       return true;
     };
     if (_bp.generating) { setHTML(`<div class="bp-empty">正在生成今天的 AI 总结并记录推荐标的…（约 10–20 秒）</div>`); return; }
@@ -7186,7 +7190,7 @@ function rsAdjustGrade(grade, rsResult) {
     }).join("");
     const when = new Date(_bp.at || Date.now());
     const html = `<div class="bp-wrap">
-      <div class="sim-section-label"><span class="ssl-zh">多空表现</span><span class="ssl-en">Long / Short</span><span class="ssl-rule"></span><span class="ssl-meta">更新于 ${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}</span>
+      <div class="sim-section-label"><span class="ssl-zh">多空表现</span><span class="ssl-en">History Performance</span><span class="ssl-rule"></span><span class="ssl-meta">更新于 ${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}</span>
         <button class="bp-refresh" id="bp-refresh" title="重新读取记录与行情">↻</button></div>
       ${cards}${warn}${latest}
       <div class="sim-section-label"><span class="ssl-zh">按理由类型</span><span class="ssl-en">By Reason</span><span class="ssl-rule"></span><span class="ssl-meta">多空合并 · 正 = 判断对</span></div>
