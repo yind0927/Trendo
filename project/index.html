@@ -2123,8 +2123,8 @@
   .opts-btns { display: flex; gap: 8px; }
   /* Page sub-tab bar (Inspirations + Options pages) */
   .page-subtab-bar { display: flex; gap: 4px; align-items: center; }
-  .page-subtab { background: none; border: none; font-size: 12px; color: var(--fg-3); cursor: pointer; padding: 4px 10px; border-radius: 6px; font-family: inherit; transition: background .15s, color .15s; }
-  .page-subtab.active { background: var(--accent); color: var(--bg-0); font-weight: 600; }
+  .page-subtab { background: none; border: none; font-size: 12px; font-weight: 500; color: var(--fg-3); cursor: pointer; padding: 4px 10px; border-radius: 6px; font-family: inherit; transition: background .15s, color .15s; }
+  .page-subtab.active { background: var(--accent); color: var(--bg-0); }
   .page-subtab:not(.active):hover { color: var(--fg-1); background: var(--line); }
   .page-subtab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .bp-wrap { max-width:960px; }
@@ -2213,8 +2213,7 @@
   /* ── Model Picks (forward-test ledger, Sim page sub-tab) ── */
   .mp-gen { display:flex; align-items:center; gap:14px; background:var(--bg-1); border:1px solid var(--line);
             border-left:2px solid var(--accent); border-radius:var(--radius); padding:14px 16px; margin-bottom:14px; flex-wrap:wrap; }
-  .mp-gen-title { font-size:13px; font-weight:600; }
-  .mp-gen-sub { font-size:11.5px; color:var(--fg-3); margin-top:3px; max-width:560px; line-height:1.5; }
+  .mp-gen-sub { font-size:11.5px; color:var(--fg-3); max-width:560px; line-height:1.5; }
   .mp-entry { display:flex; gap:8px; align-items:center; flex-basis:100%; flex-wrap:wrap; }
   .mp-entry .form-input { flex:1; min-width:180px; font-family:var(--f-mono); }
   .mp-entry .mp-src { flex:0 1 200px; font-family:var(--f-sans); font-size:12px; }
@@ -2285,7 +2284,8 @@
   #sim-view[data-subtab="archive"] > *:not(.page-topbar):not(.page-subtab-bar):not(#sim-picks-panel):not(#sim-archive-panel) {
     display: none !important;
   }
-  #sim-view[data-subtab="archive"] #sim-new-pos-btn { display: none; }
+  /* 只隐形、不撤位：撤掉的话标题行会变矮，切到存档时整排页签跟着上移 */
+  #sim-view[data-subtab="archive"] #sim-new-pos-btn { visibility: hidden; }
 
   .mp-stats { margin-bottom:32px; }
   /* Six horizons (1/2/4/6/8/12w). Three columns tiles them 3x2 with no orphan; the old
@@ -2660,12 +2660,9 @@
   .opts-pool-detail { margin-top:8px; }
   .opts-pool-detail > summary { cursor:pointer; font-size:11.5px; color:var(--fg-3); padding:4px 0; }
   .opts-pool-detail .opts-pos-card { margin-top:8px; }
-  #sim-archive-panel { padding:22px 0 8px; }
-  #sim-archive-panel .sa-sec { margin:0 0 28px; padding-top:24px; }
-  #sim-archive-panel .sa-sec-t { font-size:12px; margin:0 0 16px; }
+  .sa-box { background:var(--bg-1); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; }
   #sim-archive-panel .form-row { margin-bottom:6px; }
   #sim-archive-panel .sa-list { margin:16px 0 20px; }
-  .sa-sec-t { font-size:11px; font-weight:700; letter-spacing:.06em; color:var(--fg-3); text-transform:uppercase; margin:0 0 10px; }
   .sa-list { margin:10px 0 14px; padding-left:18px; font-size:12.5px; color:var(--fg-2); line-height:1.8; }
   .sa-list b { color:var(--fg-0); }
   .sa-note { font-size:12px; color:var(--fg-3); padding:8px 0; }
@@ -5744,8 +5741,10 @@
   /* Tab / drawer entrance (v931): opacity + small translate, no fill-mode so nothing lingers. */
   @keyframes tab-swap-in { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
   .tab-swap { animation: tab-swap-in .22s cubic-bezier(.22,1,.36,1); }
+  /* 页签之间只淡入、不位移：三页第一行标题在同一高度，带位移反而像在跳 */
+  @keyframes tab-fade-in { from { opacity:0; } to { opacity:1; } }
   #sim-view > #sim-picks-panel, #sim-view > #sim-archive-panel,
-  #sim-view[data-subtab="book"] > :not(.page-topbar):not(.page-subtab-bar) { animation: tab-swap-in .22s cubic-bezier(.22,1,.36,1); }
+  #sim-view[data-subtab="book"] > :not(.page-topbar):not(.page-subtab-bar) { animation: tab-fade-in .18s ease-out; }
   @media (prefers-reduced-motion: reduce) {
     .tab-swap, #sim-view > #sim-picks-panel, #sim-view > #sim-archive-panel,
     #sim-view[data-subtab="book"] > :not(.page-topbar):not(.page-subtab-bar) { animation: none !important; }
@@ -5881,12 +5880,19 @@
     .overview { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; }
     .overview > * { grid-column: auto; }
     .overview > #nav-card, .overview > .ov-alloc { grid-column: 1 / -1; }
-    .overview > .ov-card:not(#nav-card) .value { font-size: 22px; }
+    .overview > .ov-card:not(#nav-card) .value { font-size: 19px; }
+    .overview > #nav-card .value { font-size: 28px; }
+    .overview .ov-card .sub { font-size: 10px; }
+    .overview .ov-bw-sym, .overview .ov-bw-pct { font-size: 12px; }
+    #sim-overview .sim-card-value { font-size: 19px; }
+    #sim-overview .sim-card-sub { font-size: 10px; }
+    /* 悬浮「+」在模拟仓页做的就是同一件事，标题下不再单占一行 */
+    #sim-view .sim-topbar-actions { display: none; }
     .ov-card .sub { white-space: normal; flex-wrap: wrap; padding-right: 0; overflow: visible; gap: 4px 6px; line-height: 1.45; }
     .overview .ov-card .label { letter-spacing: .02em; white-space: nowrap; }
     @media (max-width: 380px) {
       .overview > .ov-card:not(#nav-card) .label { display: block; font-size: 9px; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; }
-      .overview > .ov-card:not(#nav-card) .value { font-size: 20px; }
+      .overview > .ov-card:not(#nav-card) .value { font-size: 18px; }
     }
     /* 列表一屏放完，不横滑 */
     table.holdings, table.sim-holdings,
@@ -7122,8 +7128,8 @@
   </div>
 </div>
 
-<script src="data.js?v=951"></script>
-<script src="desk.js?v=951"></script>
+<script src="data.js?v=952"></script>
+<script src="desk.js?v=952"></script>
 <script>
 if ("serviceWorker" in navigator) {
   // Auto-reload when a new SW activates (skipWaiting in install + claim in activate

@@ -6596,9 +6596,9 @@ function rsAdjustGrade(grade, rsResult) {
     const cls = v => v == null ? "muted" : v >= 0 ? "up" : "down";
 
     const entry = `
+      <div class="sim-section-label"><span class="ssl-zh">本周选股</span><span class="ssl-en">This Week</span><span class="ssl-rule"></span><span class="ssl-meta">${weekId}</span></div>
       <div class="mp-gen">
         <div style="flex:1;min-width:260px">
-          <div class="mp-gen-title">录入本周选股 · ${weekId}</div>
           <div class="mp-gen-sub">${has
             ? (priced
               ? "本周批次已定价锁定，不可再修改。"
@@ -13065,9 +13065,8 @@ function rsAdjustGrade(grade, rsResult) {
     const sum = archSummary(SIM_CLOSED);
     const today = new Date().toISOString().slice(0, 10);
     body.innerHTML = `
-      <div class="sa-sec">
-        <div class="sa-sec-t">存档当前模拟仓，并开始新的一期</div>
-        
+      <div class="sim-section-label"><span class="ssl-zh">存档当前一期</span><span class="ssl-en">Archive</span><span class="ssl-rule"></span></div>
+      <div class="sa-box">
         ${usable ? "" : `<div class="sa-note warn">存档存在云端，需要先设置同步密钥（演示模式不可用）。</div>`}
         <div class="form-row"><label>存档名称</label>
           <input class="form-input" id="sim-archive-name" maxlength="40" placeholder="模拟仓 ${archEsc(sum.from || today)} → ${today}"/></div>
@@ -13080,10 +13079,8 @@ function rsAdjustGrade(grade, rsResult) {
         </ul>
         <button class="btn primary" id="sim-archive-do" ${usable && (open || SIM_CLOSED.length) ? "" : "disabled"}>存档并重置模拟仓</button>
       </div>
-      <div class="sa-sec">
-        <div class="sa-sec-t">已有存档</div>
-        <div id="sim-archive-list"><div class="sa-note">读取中…</div></div>
-      </div>`;
+      <div class="sim-section-label"><span class="ssl-zh">已有存档</span><span class="ssl-en">History</span><span class="ssl-rule"></span></div>
+      <div id="sim-archive-list"><div class="sa-note">读取中…</div></div>`;
     const listEl = $("#sim-archive-list");
     if (!usable) { listEl.innerHTML = `<div class="sa-note">—</div>`; return; }
     const list = await archFetchList();
