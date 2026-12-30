@@ -141,22 +141,18 @@ async function processKey(syncKey, redis, fhKey, pgKey) {
         (order.orderType === "limit" && last <= order.limitPrice);
       if (!shouldExecute) continue;
 
-      const entryDate = new Date(order.entryDate + "T00:00:00");
-      const today0    = new Date(); today0.setUTCHours(0, 0, 0, 0);
-      const daysHeld  = Math.max(1, Math.round((today0 - entryDate) / 86400000) + 1);
-
       simHoldings.push({
         sym: order.sym, name: order.name || order.sym, kind: order.kind,
         qty: order.qty, cost: last, last, prevClose: null,
         stop: order.stop, target: order.target,
-        entry: order.entryDate,
+        entry: todayStr,          // 成交那天才是入场日；限价单可能挂了好几天
         size: simNotional > 0 ? (order.qty * last / simNotional) * 100 : 2.5,
         earnings: order.earnings, holdEarn: false,
         setup: order.orderType === "market" ? "市价单" : `限价单 @${order.limitPrice}`,
         thesis: "",
         status: "ok", pnlPct: 0, pnlDollar: 0,
         risk1R: order.stop ? last - order.stop : 0,
-        rMult: 0, days: daysHeld, spark: [last],
+        rMult: 0, days: 0, spark: [last],
         bx: order.bx,
         _tid: tid, _in: order.qty, _fat: nowIso,
         ...(order.entryATR > 0 && { entryATR: order.entryATR }),
@@ -190,7 +186,7 @@ async function processKey(syncKey, redis, fhKey, pgKey) {
           pnlDollar: Math.round((last - pos.cost) * qty),
           pnlPct: pos.cost > 0 ? (last - pos.cost) / pos.cost : 0,
           pnlFinal: Math.round((last - pos.cost) * qty),
-          rMult: pos.risk1R > 0 ? (last - pos.cost) / pos.risk1R : 0,
+          rMult: pos.risk1R > 0 ? (last - pos.cost) / pos.risk1R : null,
           exitReason: "partial", _xid: xid, _xat: nowIso });
         pos.qty -= qty;
         pos.size = simNotional > 0 ? (pos.qty * pos.cost / simNotional) * 100 : pos.size;
@@ -202,7 +198,7 @@ async function processKey(syncKey, redis, fhKey, pgKey) {
         pos.days = calcTradingDays(pos.entry, todayStr);
         pos.pnlDollar = Math.round((last - pos.cost) * pos.qty + ccNet);
         pos.pnlPct = (pos.cost > 0 && pos.qty > 0) ? pos.pnlDollar / (pos.cost * pos.qty) : 0;
-        pos.rMult = pos.risk1R > 0 ? (last - pos.cost) / pos.risk1R : 0;
+        pos.rMult = pos.risk1R > 0 ? (last - pos.cost) / pos.risk1R : null;
         pos.pnlFinal = pos.pnlDollar;
         pos.exitReason = "manual";
         pos._xid = xid; pos._xat = nowIso;
@@ -277,7 +273,7 @@ async function fetchLastPrices(orders, fhKey, pgKey) {
         const d = await r.json();
         (d.tickers || []).forEach(t => {
           const sym = t.ticker.replace(/^X:/, "").replace(/USD$/, "");
-          const p = t.min?.c ?? t.day?.c ?? t.lastTrade?.p;
+          const p = t.min?.c || t.day?.c || t.lastTrade?.p;
           if (p > 0) prices[sym] = p;
         });
       } catch (_) {}

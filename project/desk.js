@@ -16,7 +16,7 @@
     num: v => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
     pct: v => (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(2) + "%",
     pctRaw: v => v.toFixed(1) + "%",
-    rMult: v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2) + "R",
+    rMult: v => v == null ? "—" : (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2) + "R",
     sign: v => v >= 0 ? "up" : "down",
     signed: v => (v >= 0 ? "+" : "−") + "$" + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 }),
     // "YYYY-MM-DD" 交给 new Date() 会按 **UTC** 解析，再用本地时区格式化时，美洲负时区
@@ -96,9 +96,9 @@
     const totalPnlDollar = HOLDINGS.reduce((sum, h) => sum + (h.pnlDollar || 0), 0);
     const totalPnlPct = totalNotional > 0 ? totalPnlDollar / totalNotional : 0;
     const winners = HOLDINGS.filter(h => (h.pnlDollar || 0) > 0).length;
-    const losers  = HOLDINGS.filter(h => (h.pnlDollar || 0) <= 0).length;
+    const losers  = HOLDINGS.filter(h => (h.pnlDollar || 0) < 0).length;
     const openWins   = HOLDINGS.filter(h => (h.pnlDollar || 0) > 0);
-    const openLosses = HOLDINGS.filter(h => (h.pnlDollar || 0) <= 0 && HOLDINGS.length > 0);
+    const openLosses = HOLDINGS.filter(h => (h.pnlDollar || 0) < 0);
     const avgOpenWinPct  = openWins.length   ? (openWins.reduce((s, h) => s + (h.pnlPct || 0), 0) / openWins.length * 100).toFixed(1) : null;
     const avgOpenLossPct = openLosses.length ? (openLosses.reduce((s, h) => s + Math.abs(h.pnlPct || 0), 0) / openLosses.length * 100).toFixed(1) : null;
     const avgWinLossParts = [
@@ -113,7 +113,7 @@
     const pnlSign = fmt.sign(totalPnlDollar);
 
     const todayPnl = HOLDINGS.reduce((s, h) => s + todayPnlOf(h), 0);
-    const totalPrevValue = HOLDINGS.reduce((s, h) => s + (h.prevClose || h.cost || 0) * (h.qty || 0), 0);
+    const totalPrevValue = HOLDINGS.reduce((s, h) => s + (_todayBase(h) || 0), 0);
     const todayPct = totalPrevValue > 0 ? todayPnl / totalPrevValue : 0;
     const todaySign = fmt.sign(todayPnl);
 
@@ -202,7 +202,7 @@
     const rows = HOLDINGS
       .map(h => {
         const today = todayPnlOf(h);
-        const todayPct = computeChangePct(h) ?? 0;
+        const todayPct = todayPctOf(h);
         return { sym: h.sym, name: h.name, today, todayPct };
       })
       .sort((a, b) => b.today - a.today);
@@ -987,7 +987,7 @@ function rsAdjustGrade(grade, rsResult) {
         if (heroPct) { heroPct.textContent = fmt.pct(h.pnlPct); heroPct.className = `pct ${pnlSign}`; }
         if (heroPnl) { heroPnl.textContent = fmt.signed(h.pnlDollar); heroPnl.className = `pnl ${pnlSign}`; }
         const heroR = $(".hero-price .hero-r", dr);
-        if (heroR && h.rMult != null) { heroR.textContent = fmt.rMult(h.rMult); heroR.className = `hero-r ${fmt.sign(h.rMult)}`; }
+        if (heroR) { heroR.textContent = fmt.rMult(h.rMult); heroR.className = `hero-r ${fmt.sign(h.rMult)}`; }
         // Update level bar
         const lb = $(".levelbar", dr);
         if (lb) { const tmp = document.createElement("div"); tmp.innerHTML = levelBar(h); lb.replaceWith(tmp.firstElementChild); }
@@ -1025,10 +1025,10 @@ function rsAdjustGrade(grade, rsResult) {
         const v = parseFloat(el.textContent.trim().replace(/[^0-9.-]/g, ""));
         if (isNaN(v) || v <= 0) { el.textContent = `$${price(h.closePrice ?? h.last)}`; return; }
         h.closePrice = v;
-        h.pnlFinal   = Math.round((v - h.cost) * h.qty);
+        h.pnlFinal   = Math.round((v - h.cost) * h.qty + ccNet(h));   // 整笔平仓时已结入权利金，改价不能把它丢掉
         h.pnlDollar  = h.pnlFinal;
-        h.pnlPct     = h.cost > 0 ? (v - h.cost) / h.cost : 0;
-        h.rMult      = h.risk1R > 0 ? (v - h.cost) / h.risk1R : 0;
+        h.pnlPct     = h.cost > 0 && h.qty > 0 ? h.pnlFinal / (h.cost * h.qty) : 0;
+        h.rMult      = h.risk1R > 0 ? (v - h.cost) / h.risk1R : null;
         saveToStorage();
         if (isSim) { renderSimTable(); renderSimOverview(); } else { renderTable(); renderOverview(); }
         el.textContent = `$${price(v)}`;
@@ -1041,7 +1041,7 @@ function rsAdjustGrade(grade, rsResult) {
         if (heroPct) { heroPct.textContent = fmt.pct(h.pnlPct);      heroPct.className = `pct ${pnlSign}`; }
         if (heroPnl) { heroPnl.textContent = fmt.signed(h.pnlFinal); heroPnl.className = `pnl ${pnlSign}`; }
         const heroR = $(".hero-price .hero-r", dr);
-        if (heroR && h.rMult != null) { heroR.textContent = fmt.rMult(h.rMult); heroR.className = `hero-r ${fmt.sign(h.rMult)}`; }
+        if (heroR) { heroR.textContent = fmt.rMult(h.rMult); heroR.className = `hero-r ${fmt.sign(h.rMult)}`; }
         // Update P&L cell in kv-grid
         const pnlCell = $(".kv-grid .v.big", dr);
         if (pnlCell) { pnlCell.textContent = fmt.signed(h.pnlFinal); pnlCell.className = `v big ${pnlSign}`; }
@@ -1184,7 +1184,7 @@ function rsAdjustGrade(grade, rsResult) {
         const grade = calcBXGrade(liveBX("current"), liveBX("weekly"), liveBX("monthly"));
         const afterRs    = _lastLiveRs ? rsAdjustGrade(grade, _lastLiveRs) : grade;
         const finalGrade = stAdjustGrade(afterRs, _lastLiveST);
-        const today = new Date().toISOString().slice(0, 10);
+        const today = todayET();
         const etf = dr.querySelector("#drawer-rs-etf")?.value.toUpperCase().trim() || null;
         const rec = {
           date: today, bxGrade: grade, finalGrade,
@@ -1576,7 +1576,7 @@ function rsAdjustGrade(grade, rsResult) {
     try { return JSON.parse(localStorage.getItem(SYNCBASE_KEY) || "null"); } catch (_) { return null; }
   }
   // 行情/派生字段：每台设备自己会重算，不当作「用户编辑」参与合并
-  const _MERGE_SKIP = new Set(["last", "prevClose", "pnlDollar", "pnlPct", "rMult", "risk1R", "days", "spark",
+  const _MERGE_SKIP = new Set(["last", "prevClose", "pnlDollar", "pnlPct", "rMult", "risk1R", "r0", "days", "spark",
     "peakPrice", "peakPriceAt", "ppPeak", "ppPrice", "ppActive", "ppBasis", "mfe", "size"]);
   const _same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   function _unionArr(theirs, mine, base) {
@@ -2568,17 +2568,28 @@ function rsAdjustGrade(grade, rsResult) {
   }
 
   // ============ TRADING DAYS CALCULATOR ============
-  // Returns "YYYY-MM-DD" of the most recently completed US trading day.
-  // Before 20:00 UTC (4pm ET) treat today as not yet closed → use yesterday.
-  function getLastTradingDayStr() {
-    const f = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-    const d = new Date(); d.setHours(0,0,0,0);
-    const utcMins = new Date().getUTCHours() * 60 + new Date().getUTCMinutes();
-    if (utcMins < 20 * 60) d.setDate(d.getDate() - 1);
-    const hols = new Set([...usMarketHolidays(d.getFullYear()), ...usMarketHolidays(d.getFullYear() - 1)]);
-    while (d.getDay() === 0 || d.getDay() === 6 || hols.has(f(d))) d.setDate(d.getDate() - 1);
-    return f(d);
+  // 全站「今天是哪个交易日」只从这里取，一律按美东日历。旧写法拿本机日期配一个固定的
+  // UTC 20:00：北京清晨会把还没开盘的当天算成已收盘，冬令时又早一小时。
+  function _dayShift(s, n) {
+    const d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
   }
+  function isTradingDay(s) {
+    const dow = new Date(s + "T12:00:00Z").getUTCDay();
+    return dow !== 0 && dow !== 6 && !usMarketHolidays(+s.slice(0, 4)).includes(s);
+  }
+  function todayET() { return etNow()?.date || new Date().toISOString().slice(0, 10); }   // 记账日期一律用美东日历
+  function _sessionAsOf(minMins) {
+    const et = etNow();
+    let d = et ? et.date : new Date().toISOString().slice(0, 10);
+    if (et && et.mins < minMins) d = _dayShift(d, -1);
+    while (!isTradingDay(d)) d = _dayShift(d, -1);
+    return d;
+  }
+  // 最近一个**已收盘**的交易日（美东 16:00 起今天才算）
+  function getLastTradingDayStr() { return _sessionAsOf(16 * 60); }
+  // 现价 `last` 所属的交易日（美东 9:30 起就是今天；盘前、周末、假日是上一个交易日）
+  function currentSessionStr() { return _sessionAsOf(9 * 60 + 30); }
 
   function usMarketHolidays(y) {
     const f = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -2626,14 +2637,7 @@ function rsAdjustGrade(grade, rsResult) {
     if (endStr) {
       end = new Date(endStr + 'T00:00:00');
     } else {
-      // US market closes at 4pm ET = 20:00 UTC; before that, today hasn't closed
-      end = new Date(); end.setHours(0,0,0,0);
-      const utcMins = new Date().getUTCHours() * 60 + new Date().getUTCMinutes();
-      if (utcMins < 20 * 60) end.setDate(end.getDate() - 1);
-      // Walk back past weekends/holidays to last trading day
-      const hols0 = new Set([...usMarketHolidays(end.getFullYear()), ...usMarketHolidays(end.getFullYear() - 1)]);
-      while (end.getDay() === 0 || end.getDay() === 6 || hols0.has(f(end)))
-        end.setDate(end.getDate() - 1);
+      end = new Date(getLastTradingDayStr() + 'T00:00:00');
     }
 
     if (start > end) return 0;
@@ -2658,8 +2662,11 @@ function rsAdjustGrade(grade, rsResult) {
     // rMult stays price-based so it keeps measuring the original plan.
     h.pnlDollar = Math.round((h.last - h.cost) * h.qty + ccNet(h));
     h.pnlPct = (h.cost > 0 && h.qty > 0) ? h.pnlDollar / (h.cost * h.qty) : 0;
-    h.risk1R = h.stop ? h.cost - h.stop : 0;
-    h.rMult = h.risk1R !== 0 ? (h.last - h.cost) / h.risk1R : 0;
+    // 1R 是开仓时愿意亏的那一段。止损上移到成本之上后 cost − stop 变成负数，拿它去除会把
+    // 盈利单算成负 R，所以沿用上移之前的那个 1R（h.r0）；没设止损的没有 R，记 null 而不是 0。
+    if (h.stop > 0 && h.stop < h.cost) h.r0 = h.cost - h.stop;
+    h.risk1R = h.stop > 0 ? (h.r0 || 0) : 0;
+    h.rMult = h.risk1R > 0 ? (h.last - h.cost) / h.risk1R : null;
     if (h.entry) h.days = calcTradingDays(h.entry);
 
     // MFE Profit Protection (only for open positions with an entry ATR recorded)
@@ -2712,9 +2719,35 @@ function rsAdjustGrade(grade, rsResult) {
   // directly (instead of reconstructing via changePct) keeps $ and % self-consistent even
   // when changePct came from a different source (e.g. crypto server todaysChangePerc).
   function todayPnlOf(h) {
-    return (h.prevClose > 0 && h.last > 0 && h.qty)
-      ? Math.round((h.last - h.prevClose) * h.qty)
-      : 0;
+    const b = _todayBase(h);
+    return b == null ? 0 : Math.round(h.last * h.qty - b);
+  }
+  // 今日盈亏的基数：昨天就持有的股数按昨收，本交易日才买进的按买入价——那部分在买进之前的
+  // 涨跌不是你的。没有可用的昨收时返回 null（不拿别的数字凑）。
+  function _todayBase(h) {
+    if (!(h.last > 0) || !(h.qty > 0)) return null;
+    const s = currentSessionStr();
+    if ((h.entry || "") >= s) return h.cost > 0 ? h.cost * h.qty : null;
+    if (!(h.prevClose > 0)) return null;
+    let q = 0, amt = 0;
+    (h.entries || []).forEach(e => { if (e.type === "add" && (e.date || "") >= s) { q += +e.qty || 0; amt += (+e.qty || 0) * (+e.price || 0); } });
+    if (q > h.qty) { amt *= h.qty / q; q = h.qty; }
+    return h.prevClose * (h.qty - q) + amt;
+  }
+  function todayPctOf(h) { const b = _todayBase(h); return b > 0 ? (h.last * h.qty - b) / b * 100 : 0; }
+  // 整个组合在本交易日的盈亏：持仓中的 + 今天平掉的那部分（日历与每日记录用这个）
+  function portfolioDayPnl() {
+    const s = currentSessionStr();
+    return HOLDINGS.reduce((t, h) => t + todayPnlOf(h), 0) + CLOSED_POSITIONS.reduce((t, c) => {
+      if ((c.closedAt || "").slice(0, 10) !== s || !(c.closePrice > 0)) return t;
+      let base = (c.entry || "") >= s ? c.cost : c.prevClose;
+      if (!(base > 0)) {
+        const px = histCache[c.kind === "crypto" ? `${c.sym}-USD` : c.sym];
+        const d = px && Object.keys(px).filter(x => x < s).sort().pop();
+        base = d ? px[d] : 0;
+      }
+      return base > 0 ? t + Math.round((c.closePrice - base) * c.qty) : t;
+    }, 0);
   }
 
   // ============ MODAL MANAGEMENT ============
@@ -3458,7 +3491,7 @@ function rsAdjustGrade(grade, rsResult) {
      }
     if (heroPct) { heroPct.textContent = fmt.pct(h.pnlPct); heroPct.className = `pct ${pnlSign}`; }
     if (heroPnl) { heroPnl.textContent = fmt.signed(h.pnlDollar); heroPnl.className = `pnl ${pnlSign}`; }
-    if (heroR && h.rMult != null) { heroR.textContent = fmt.rMult(h.rMult); heroR.className = `hero-r ${fmt.sign(h.rMult)}`; }
+    if (heroR) { heroR.textContent = fmt.rMult(h.rMult); heroR.className = `hero-r ${fmt.sign(h.rMult)}`; }
     const lb = $(".levelbar", dr);
     if (lb) { const tmp = document.createElement("div"); tmp.innerHTML = levelBar(h); lb.replaceWith(tmp.firstElementChild); }
     const rCell = $(".kv-grid .v.big", dr);
@@ -3534,7 +3567,7 @@ function rsAdjustGrade(grade, rsResult) {
     if (h.cost != null) out.push(+Number(h.cost).toFixed(4));
     return out;
   }
-  const matchesTrade = (c, h) => c.sym === h.sym && c.entry === h.entry &&
+  const matchesTrade = (c, h) => (c._tid && h._tid) ? c._tid === h._tid : c.sym === h.sym && c.entry === h.entry &&
     costHistory(h).some(v => Math.abs(c.cost - v) < 0.001);
 
   const soldQtyOf = (h, closedArr) => closedArr
@@ -3546,9 +3579,14 @@ function rsAdjustGrade(grade, rsResult) {
     const entries = Array.isArray(h.entries) ? h.entries : [];
     const entryQty = entries.reduce((s, e) => s + (+e.qty || 0), 0);
     if (!entries.length || entryQty <= 0) return false;
-    const sold = soldQtyOf(h, isSim ? SIM_CLOSED : CLOSED_POSITIONS);
-    h.cost = parseFloat(
-      (entries.reduce((s, e) => s + (+e.price || 0) * (+e.qty || 0), 0) / entryQty).toFixed(4));
+    const exits = (isSim ? SIM_CLOSED : CLOSED_POSITIONS).filter(c => c.exitReason === "partial" && matchesTrade(c, h));
+    const sold  = exits.reduce((s, c) => s + (+c.qty || 0), 0);
+    // 剩余股数的成本 = 全部买入金额 − 已卖出股数当时带走的成本。只按「全部买入的均价」算的话，
+    // 减仓之后再加仓，已实现 + 浮动加起来会对不上实际赚的钱。
+    const spent = entries.reduce((s, e) => s + (+e.price || 0) * (+e.qty || 0), 0);
+    const gone  = exits.reduce((s, c) => s + (+c.cost || 0) * (+c.qty || 0), 0);
+    const left  = entryQty - sold;
+    h.cost = parseFloat(((left > 0 && spent > gone) ? (spent - gone) / left : spent / entryQty).toFixed(4));
     // Shares already sold out of the position come off the top. Without this, deleting an
     // add-leg would quietly hand the partial exits back and inflate the holding.
     h.qty = Math.max(0, entryQty - sold);
@@ -3561,7 +3599,7 @@ function rsAdjustGrade(grade, rsResult) {
     const btn = $("#drawer-add-btn");
     if (!btn) return;
     btn.onclick = () => {
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = todayET();
       $("#add-to-title").textContent = `加仓 · ${h.sym}`;
       $("#add-price").value = h.last || h.cost;
       $("#add-qty").value = "";
@@ -3573,7 +3611,7 @@ function rsAdjustGrade(grade, rsResult) {
       e.preventDefault();
       const addPrice = parseFloat($("#add-price").value);
       const addQty   = parseInt($("#add-qty").value);
-      const addDate  = $("#add-date").value || new Date().toISOString().slice(0, 10);
+      const addDate  = $("#add-date").value || todayET();
       if (!addPrice || !addQty) { formErr("请填写加仓价格和数量", addPrice ? "#add-qty" : "#add-price"); return; }
 
       // Seed the ledger for a position opened before it existed. The opening leg is the
@@ -3602,7 +3640,7 @@ function rsAdjustGrade(grade, rsResult) {
     if (btn) {
       btn.onclick = () => {
         $("#cc-title").textContent = `记录权利金 · ${h.sym}`;
-        $("#cc-date").value = new Date().toISOString().slice(0, 10);
+        $("#cc-date").value = todayET();
         $("#cc-total").value = "";
         openModal("cc-modal");
       };
@@ -3610,7 +3648,7 @@ function rsAdjustGrade(grade, rsResult) {
       $("#cc-form").onsubmit = e => {
         e.preventDefault();
         const total = parseFloat($("#cc-total").value);
-        const date  = $("#cc-date").value || new Date().toISOString().slice(0, 10);
+        const date  = $("#cc-date").value || todayET();
         if (!total || total <= 0) { formErr("请填写权利金总额", "#cc-total"); return; }
         if (!Array.isArray(h.cc)) h.cc = [];
         h.cc.push({ id: Date.now().toString(36), date, total });
@@ -3678,7 +3716,11 @@ function rsAdjustGrade(grade, rsResult) {
           tombAddExit(isSim ? "sc" : "rc", closedArr[idx]);   // 否则下次合并会把这条减仓记录救回来
           closedArr.splice(idx, 1);
           // Those shares come back to the position.
-          recalcFromEntries(h, isSim ? simNotional : totalNotional, isSim);
+          // 没有建仓账本的老持仓 recalc 不动股数，这里直接还回去
+          if (!recalcFromEntries(h, isSim ? simNotional : totalNotional, isSim)) {
+            h.qty += qty;
+            recomputeHolding(h, isSim ? simNotional : totalNotional);
+          }
           saveToStorage();
           reopen();
         }
@@ -4118,25 +4160,32 @@ function rsAdjustGrade(grade, rsResult) {
 
   // Group partial/full closes of the same position into one trade record.
   // Key: sym + entry + cost — all records sharing these belong to one trade.
+  // 一笔已平仓交易每股的 1R：正常是 成本 − 止损；止损后来移到成本之上的，用平仓时记下的那个；
+  // 都没有（没设止损）返回 0，上层把 R 记成 null、不进 R 分布与平均 R。
+  const _riskPerShare = t => (t.stop > 0 && t.cost > t.stop) ? t.cost - t.stop : (t.stop > 0 && t.risk1R > 0 ? t.risk1R : 0);
   function groupTrades(closedArr) {
     const map = new Map();
     for (const h of closedArr) {
       const key = tradeIdOf(h);
-      if (!map.has(key)) map.set(key, { ...h, _pnl: 0, _qty: 0, _lastClose: "" });
+      if (!map.has(key)) map.set(key, { ...h, _pnl: 0, _qty: 0, _amt: 0, _lastClose: "" });
       const t = map.get(key);
       t._pnl += (h.pnlFinal ?? 0);
       t._qty += (h.qty ?? 0);
+      t._amt += (h.cost ?? 0) * (h.qty ?? 0);
       if ((h.closedAt || "") > (t._lastClose || "")) t._lastClose = h.closedAt || "";
     }
     return [...map.values()].map(t => {
-      const risk1R = (t.cost && t.stop && t.cost > t.stop) ? (t.cost - t.stop) * t._qty : 0;
+      // 中途加过仓的，各笔出场的成本不同：按股数加权，成本 × 数量才等于真正投入的钱
+      const cost   = t._qty > 0 && t._amt > 0 ? t._amt / t._qty : t.cost;
+      const risk1R = _riskPerShare(t) * t._qty;
       return {
         ...t,
+        cost,
         pnlFinal:  t._pnl,
         pnlDollar: t._pnl,
         closedAt:  t._lastClose,
         qty:       t._qty,
-        rMult:     risk1R > 0 ? Math.round(t._pnl / risk1R * 10) / 10 : (t.rMult ?? 0),
+        rMult:     risk1R > 0 ? Math.round(t._pnl / risk1R * 100) / 100 : null,
         days:      calcTradingDays(t.entry, t._lastClose),
       };
     });
@@ -4162,22 +4211,23 @@ function rsAdjustGrade(grade, rsResult) {
       const sorted = [...recs].sort((a, b) => (a.closedAt || "").localeCompare(b.closedAt || ""));
       const first  = sorted[0];
       const last   = sorted[sorted.length - 1];
-      const cost   = first.cost;
       const totalQty = recs.reduce((s, r) => s + (r.qty || 0), 0);
+      const cost     = totalQty > 0 ? +(recs.reduce((s, r) => s + (r.cost || 0) * (r.qty || 0), 0) / totalQty).toFixed(4) : first.cost;
       const totalPnl = recs.reduce((s, r) => s + (r.pnlFinal ?? r.pnlDollar ?? 0), 0);
       const weightedClose = totalQty > 0
         ? recs.reduce((s, r) => s + (r.closePrice ?? r.last ?? cost) * (r.qty || 0), 0) / totalQty
         : (last.closePrice ?? last.last);
-      const risk1R = (cost && first.stop && cost > first.stop) ? (cost - first.stop) * totalQty : 0;
+      const risk1R = _riskPerShare(first) * totalQty;
       result.push({
         ...last,
+        cost,
         qty:       totalQty,
         closePrice: Math.round(weightedClose * 100) / 100,
         closedAt:  last.closedAt,
         pnlDollar: totalPnl,
         pnlFinal:  totalPnl,
         pnlPct:    (cost > 0 && totalQty > 0) ? totalPnl / (cost * totalQty) : 0,
-        rMult:     risk1R > 0 ? Math.round(totalPnl / risk1R * 100) / 100 : (last.rMult ?? 0),
+        rMult:     risk1R > 0 ? Math.round(totalPnl / risk1R * 100) / 100 : null,
         days:      calcTradingDays(first.entry, last.closedAt),
         exitReason: "manual",
         _mergedCount: recs.length,
@@ -4401,7 +4451,8 @@ function rsAdjustGrade(grade, rsResult) {
     const losses = data.filter(h => (h.pnlFinal ?? 0) < 0).length;
     const evens = total - wins - losses;
     const winRatePct = total > 0 ? (wins / total * 100).toFixed(1) : null;
-    const avgR   = total > 0 ? (data.reduce((s,h) => s + (h.rMult || 0), 0) / total).toFixed(2) : null;
+    const _rs    = data.map(h => h.rMult).filter(r => r != null);
+    const avgR   = _rs.length ? (_rs.reduce((s, r) => s + r, 0) / _rs.length).toFixed(2) : null;
     const avgDays = total > 0 ? (data.reduce((s,h) => s + (h.days || 1), 0) / total).toFixed(1) : null;
     const totalPnl = total > 0 ? Math.round(data.reduce((s,h) => s + (h.pnlFinal ?? 0), 0)) : null;
 
@@ -4659,7 +4710,7 @@ function rsAdjustGrade(grade, rsResult) {
       _setSizerGradeMode(false);
     };
 
-    const todayStr = () => new Date().toISOString().slice(0, 10);
+    const todayStr = () => todayET();
     const resetDateFields = () => {
       const fd = $("#form-date"); if (fd) fd.value = todayStr();
       const fe = $("#form-earnings"); if (fe) fe.value = "";
@@ -4685,7 +4736,7 @@ function rsAdjustGrade(grade, rsResult) {
       if (currentPage === "sim") {
         newPositionContext = "sim";
         _prefillCapital("sim");
-        const fd = $("#form-date"); if (fd) fd.value = new Date().toISOString().slice(0, 10);
+        const fd = $("#form-date"); if (fd) fd.value = todayET();
         const fe = $("#form-earnings"); if (fe) fe.value = "";
         const orderRow = $("#form-order-type-row");
         if (orderRow) orderRow.style.display = "";
@@ -5341,7 +5392,7 @@ function rsAdjustGrade(grade, rsResult) {
         pnlDollar: Math.round((cp - pos.cost) * qty),
         pnlPct: pos.cost > 0 ? (cp - pos.cost) / pos.cost : 0,
         pnlFinal: Math.round((cp - pos.cost) * qty),
-        rMult: pos.risk1R > 0 ? (cp - pos.cost) / pos.risk1R : 0,
+        rMult: pos.risk1R > 0 ? (cp - pos.cost) / pos.risk1R : null,
         exitReason: "partial", _xid: xid, _xat: xat };
       closed.push(closedRecord);
       // Update remaining open position
@@ -5355,7 +5406,7 @@ function rsAdjustGrade(grade, rsResult) {
       pos.days = calcTradingDays(pos.entry, cd);
       pos.pnlDollar = Math.round((cp - pos.cost) * pos.qty + ccNet(pos));
       pos.pnlPct = (pos.cost > 0 && pos.qty > 0) ? pos.pnlDollar / (pos.cost * pos.qty) : 0;
-      pos.rMult = pos.risk1R > 0 ? (cp - pos.cost) / pos.risk1R : 0;
+      pos.rMult = pos.risk1R > 0 ? (cp - pos.cost) / pos.risk1R : null;
       pos.pnlFinal = pos.pnlDollar;
       pos.exitReason = "manual";
       pos._xid = xid; pos._xat = xat;
@@ -5443,16 +5494,29 @@ function rsAdjustGrade(grade, rsResult) {
   // deleteClosedPosition → permanently removes from CLOSED_POSITIONS
   // entry/cost identify the trade group; merged=true removes every leg of a fully-closed
   // multi-exit trade, otherwise only the one record matching closedAt is removed.
+  // 已平仓表里的一行 → 它背后的全部出场记录。中途加过仓的，各笔记录的成本不同、行上显示的是
+  // 加权成本，按「代码+入场日+成本」去比会漏掉几笔，所以先认出是哪一笔交易再按交易 id 取。
+  function tradeRecordsOf(arr, holdings, sym, entry, cost) {
+    const hit = h => h.sym === sym && h.entry === entry && Math.abs(h.cost - cost) < 0.001;
+    const row = mergeClosedForDisplay(arr, holdings).find(hit) || arr.find(hit);
+    return row ? arr.filter(r => tradeIdOf(r) === tradeIdOf(row)) : [];
+  }
+  // 撤回平仓：以整笔平仓那条为底（权利金记录在它身上），股数与成本按全部记录还原
+  function restoredFrom(records) {
+    const base = records.find(r => r.exitReason !== "partial") || records[records.length - 1];
+    const { closedAt, closePrice, pnlFinal, exitReason, _xid, _xat, ...r } = base;
+    r.qty = r._in = records.reduce((s, h) => s + (h.qty || 0), 0);
+    if (r.qty > 0) r.cost = +(records.reduce((s, h) => s + (h.cost || 0) * (h.qty || 0), 0) / r.qty).toFixed(4);
+    r.last = r.cost;
+    return r;
+  }
   function deleteClosedPosition(sym, entry, cost, closedAt, merged) {
     if (entry != null && cost != null && !isNaN(cost)) {
       if (merged) {
-        for (let i = CLOSED_POSITIONS.length - 1; i >= 0; i--) {
-          const c = CLOSED_POSITIONS[i];
-          if (c.sym === sym && c.entry === entry && Math.abs(c.cost - cost) < 0.001) {
-            tombAddExit("rc", c);
-            CLOSED_POSITIONS.splice(i, 1);
-          }
-        }
+        tradeRecordsOf(CLOSED_POSITIONS, HOLDINGS, sym, entry, cost).forEach(c => {
+          tombAddExit("rc", c);
+          CLOSED_POSITIONS.splice(CLOSED_POSITIONS.indexOf(c), 1);
+        });
       } else {
         const idx = CLOSED_POSITIONS.findIndex(c =>
           c.sym === sym && c.entry === entry && Math.abs(c.cost - cost) < 0.001 &&
@@ -5479,15 +5543,11 @@ function rsAdjustGrade(grade, rsResult) {
 
   function restoreClosedPosition(sym, entry, cost) {
     const scoped = entry != null && cost != null && !isNaN(cost);
-    const matches = h => h.sym === sym && (!scoped || (h.entry === entry && Math.abs(h.cost - cost) < 0.001));
-    const records = CLOSED_POSITIONS.filter(matches);
+    const records = scoped ? tradeRecordsOf(CLOSED_POSITIONS, HOLDINGS, sym, entry, cost) : CLOSED_POSITIONS.filter(h => h.sym === sym);
+    const matches = h => records.includes(h);
     if (!records.length) return;
     if (HOLDINGS.find(x => x.sym === sym)) { toast("持仓中已有该股票", "error"); return; }
-    const totalQty = records.reduce((s, h) => s + (h.qty || 0), 0);
-    const base = records[0];
-    const { closedAt, closePrice, pnlFinal, exitReason, _xid, _xat, ...restored } = base;
-    restored.qty = totalQty; restored._in = totalQty;
-    restored.last = restored.cost;
+    const restored = restoredFrom(records);
     recomputeHolding(restored, totalNotional);
     tombDrop("rh", tradeIdOf(restored));
     HOLDINGS.push(restored);
@@ -5510,15 +5570,11 @@ function rsAdjustGrade(grade, rsResult) {
 
   function simRestoreClosedPosition(sym, entry, cost) {
     const scoped = entry != null && cost != null && !isNaN(cost);
-    const matches = h => h.sym === sym && (!scoped || (h.entry === entry && Math.abs(h.cost - cost) < 0.001));
-    const records = SIM_CLOSED.filter(matches);
+    const records = scoped ? tradeRecordsOf(SIM_CLOSED, SIM_HOLDINGS, sym, entry, cost) : SIM_CLOSED.filter(h => h.sym === sym);
+    const matches = h => records.includes(h);
     if (!records.length) return;
     if (SIM_HOLDINGS.find(x => x.sym === sym)) { toast("模拟仓中已有该持仓", "error"); return; }
-    const totalQty = records.reduce((s, h) => s + (h.qty || 0), 0);
-    const base = records[0];
-    const { closedAt, closePrice, pnlFinal, exitReason, _xid, _xat, ...restored } = base;
-    restored.qty = totalQty; restored._in = totalQty;
-    restored.last = restored.cost;
+    const restored = restoredFrom(records);
     recomputeHolding(restored, simNotional);
     tombDrop("h", tradeIdOf(restored));
     SIM_HOLDINGS.push(restored);
@@ -7524,7 +7580,7 @@ function rsAdjustGrade(grade, rsResult) {
 
   function buildHistoricalPnl() {
     histPnlLog = {};
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = currentSessionStr();
     const allPos   = [...HOLDINGS, ...CLOSED_POSITIONS];
     if (!allPos.length || !Object.keys(histCache).length) return;
 
@@ -7535,7 +7591,10 @@ function rsAdjustGrade(grade, rsResult) {
     );
     const allDates = [...dateSet].sort();
 
+    const keysOf = {};
+    Object.keys(histCache).forEach(s => { keysOf[s] = Object.keys(histCache[s]).sort(); });
     allDates.forEach(date => {
+      if (!isTradingDay(date)) return;
       let total = 0, hasAny = false;
       allPos.forEach(pos => {
         const entryDate = pos.entry?.slice(0, 10);
@@ -7548,14 +7607,16 @@ function rsAdjustGrade(grade, rsResult) {
         if (!prices || prices[date] == null) return;
 
         // Previous close for this symbol (fall back to cost on entry day)
-        const symDates = Object.keys(prices).sort();
+        const symDates = keysOf[ySym];
         const idx      = symDates.indexOf(date);
         const prevDate = idx > 0 ? symDates[idx - 1] : null;
         const prevClose = (!prevDate || prevDate < entryDate)
           ? pos.cost
           : (prices[prevDate] ?? pos.cost);
 
-        total  += Math.round((prices[date] - prevClose) * pos.qty);
+        // 平仓当天赚到的是「昨收 → 成交价」，不是当天收盘价（卖掉之后的涨跌与你无关）
+        const px = date === closeDate && pos.closePrice > 0 ? pos.closePrice : prices[date];
+        total  += Math.round((px - prevClose) * pos.qty);
         hasAny  = true;
       });
       if (hasAny) histPnlLog[date] = total;
@@ -7663,15 +7724,14 @@ function rsAdjustGrade(grade, rsResult) {
 
   function recordDailyPnl() {
     if (!HOLDINGS.length) return;
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const delta = HOLDINGS.reduce((s, h) =>
-      s + Math.round(((h.last || 0) - (h.prevClose || h.last || 0)) * (h.qty || 0)), 0);
-    dailyPnlLog[todayStr] = delta;
+    // 记在现价所属的交易日上。早先按 UTC 日期记：周末、假日、盘前打开，会把上一交易日的
+    // 盈亏又记一遍到当天，周几分布与日历跟着多出重复的一天。
+    dailyPnlLog[currentSessionStr()] = portfolioDayPnl();
     // Prune entries older than 1 year
     const cutoff = new Date();
     cutoff.setFullYear(cutoff.getFullYear() - 1);
     const cutoffStr = cutoff.toISOString().slice(0, 10);
-    Object.keys(dailyPnlLog).forEach(d => { if (d < cutoffStr) delete dailyPnlLog[d]; });
+    Object.keys(dailyPnlLog).forEach(d => { if (d < cutoffStr || !isTradingDay(d)) delete dailyPnlLog[d]; });
   }
 
   // 开盘判定按**美东挂钟时间** 9:30–16:00，而不是一个固定的 UTC 窗口（v774）。
@@ -8063,9 +8123,6 @@ function rsAdjustGrade(grade, rsResult) {
         if (SIM_HOLDINGS.find(h => h.sym === order.sym)) { executed.push(order.id); return; } // already open — clean up stale order
         if (_orderAlreadyFilled(order)) { executed.push(order.id); return; }   // 别处已成交过 / 用户删了那笔持仓
 
-        const entryDate = new Date(order.entryDate + "T00:00:00");
-        const today     = new Date(); today.setHours(0, 0, 0, 0);
-        const daysHeld  = Math.max(1, Math.round((today - entryDate) / 86400000) + 1);
         const size      = simNotional > 0 ? (order.qty * execPrice / simNotional) * 100 : 2.5;
 
         const newPos = {
@@ -8073,13 +8130,13 @@ function rsAdjustGrade(grade, rsResult) {
           qty: order.qty, cost: execPrice, last: execPrice,
           prevClose: q.prevClose ?? execPrice,
           stop: order.stop, target: order.target,
-          entry: order.entryDate,
+          entry: etNow()?.date || order.entryDate,   // 成交那天才是入场日；限价单可能挂了好几天
           size, earnings: order.earnings, holdEarn: false,
           setup: order.orderType === "market" ? "市价单" : `限价单 @${order.limitPrice}`,
           thesis: "",
           status: "ok", pnlPct: 0, pnlDollar: 0,
           risk1R: order.stop ? execPrice - order.stop : 0,
-          rMult: 0, days: daysHeld, spark: [execPrice],
+          rMult: 0, days: 0, spark: [execPrice],
           bx: order.bx,
           ...(order.entryATR > 0 && { entryATR: order.entryATR }),
         };
@@ -8116,7 +8173,7 @@ function rsAdjustGrade(grade, rsResult) {
         }
         const prevCtx = pendingCloseCtx;
         pendingCloseCtx = "sim";
-        const today = new Date().toISOString().slice(0, 10);
+        const today = todayET();
         closePosition(order.sym, execPrice, today, order.qty, { xid: fillXid(order) });
         pendingCloseCtx = prevCtx;
         closedIds.push(order.id);
@@ -8518,7 +8575,7 @@ function rsAdjustGrade(grade, rsResult) {
       const origQty   = closedQty + (h.qty || 0);
       const trimPct   = origQty > 0 ? Math.round(closedQty / origQty * 100) : 0;
       const pnlFinal  = partials.reduce((s, c) => s + (c.pnlFinal ?? 0), 0);
-      const avgRMult  = partials.length ? partials.reduce((s, c) => s + (c.rMult||0), 0) / partials.length : null;
+      const avgRMult  = partials.some(c => c.rMult != null) ? partials.reduce((s, c) => s + (c.rMult||0), 0) / partials.filter(c => c.rMult != null).length : null;
       partialItems.push({
         h: { ...h, closedAt: sorted[sorted.length-1].closedAt, pnlFinal, qty: closedQty, rMult: avgRMult, trimPct },
         from: "partial",
@@ -8829,7 +8886,7 @@ function rsAdjustGrade(grade, rsResult) {
   // 到期日，拿今天当起点会算出一个负数或 0，把 entryDTE 这个用来分桶看年化的字段废掉。
   const _optDTE = (expiryDate, fromStr) => {
     if (!expiryDate) return 0;
-    const baseStr = fromStr || new Date().toISOString().slice(0, 10);
+    const baseStr = fromStr || todayET();
     if (expiryDate <= baseStr) return 0;
     return Math.round((new Date(expiryDate + "T00:00:00Z") - new Date(baseStr + "T00:00:00Z")) / 86400000);
   };
@@ -8924,14 +8981,31 @@ function rsAdjustGrade(grade, rsResult) {
   // to that view (underlyingAtEntry for a standalone CC, the linked CSP's strike for a full
   // wheel cycle). Baking it into pos.realized here would double-count it once those callers
   // add their own stock component on top.
+  // 到期那天的收盘价。隔几天才打开页面时，现价早已不是到期时的价，拿它判行权会判错。
+  const _optExpPx = {};   // "SYM|到期日" → 收盘价 | "wait"
+  function _optExpiryClose(pos) {
+    if (pos.expiry >= getLastTradingDayStr() && optSpot(pos.sym) && !isUSMarketOpen()) return optSpot(pos.sym);
+    const k = pos.sym + "|" + pos.expiry, v = _optExpPx[k];
+    if (typeof v === "number") return v;
+    if (!v) {
+      _optExpPx[k] = "wait";
+      fetch(`/api/history?symbols=${encodeURIComponent(pos.sym)}&from=${_dayShift(pos.expiry, -7)}`)
+        .then(r => r.ok ? r.json() : null).then(j => {
+          const px = closeOnOrBefore(j?.results?.[pos.sym], pos.expiry);
+          if (px > 0) { _optExpPx[k] = px; renderOptions(); }
+          else setTimeout(() => { delete _optExpPx[k]; }, 60000);
+        }).catch(() => setTimeout(() => { delete _optExpPx[k]; }, 60000));
+    }
+    return null;   // 还没拿到就先不结算
+  }
   function settleExpiredOptions() {
     let changed = false;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayET();
     for (const pos of REAL_OPTIONS) {
       if (pos.status !== "open") continue;
       if (pos.expiry >= today) continue;
       if (pos.noAutoSettle) continue;   // 用户撤回过：已过期的合约不再自动按今天的价结算
-      const spot = optSpot(pos.sym);
+      const spot = _optExpiryClose(pos);
       if (!spot) continue;
       const intrinsic = _optIntrinsic(pos, spot);
       pos.settleSpot = spot;
@@ -10393,7 +10467,7 @@ function rsAdjustGrade(grade, rsResult) {
     $$("[data-opt-early]", root).forEach(btn => btn.addEventListener("click", () => {
       const pos = arr.find(p => p.id === btn.dataset.optEarly);
       if (!pos || pos.status !== "open") return;
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayET();
       const d = prompt(`${pos.sym} $${pos.strike}${pos.type === "call" ? "C" : "P"} 提前行权（被指派）\n权利金全额保留；${pos.strat === "csp" ? "将持有正股，之后可记录出仓" : "正股按行权价被卖出"}。\n请输入行权日期 (YYYY-MM-DD)：`, today);
       if (d == null) return;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > today || d < (pos.entryDate || "0000")) { toast("日期无效：需在开仓日与今天之间", "error"); return; }
@@ -10421,7 +10495,7 @@ function rsAdjustGrade(grade, rsResult) {
           }
         });
       }
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayET();
       pos.status = "open";
       pos.closedAt = null; pos.closePremium = null; pos.realized = null; pos.settleSpot = null;
       pos.assignedStockSold = null; pos.assignedExitPrice = null; pos.assignedExitDate = null;
@@ -10488,7 +10562,7 @@ function rsAdjustGrade(grade, rsResult) {
     const closeDateEl = modal.querySelector("#opts-close-date");
     if (closeDateEl) {
       closeDateEl.removeAttribute("min");
-      closeDateEl.max = new Date().toISOString().slice(0, 10);
+      closeDateEl.max = todayET();
     }
     const deltaRow = modal.querySelector("#opts-row-delta");
     if (deltaRow) deltaRow.style.display = isSell ? "" : "none";
@@ -10554,7 +10628,7 @@ function rsAdjustGrade(grade, rsResult) {
     const settlePxEl   = modal.querySelector("#opts-settle-px");
     const settleDateEl = modal.querySelector("#opts-settle-date");
     const backfillNote = modal.querySelector("#opts-backfill-note");
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = todayET();
     let settleKind = "expired";   // 补录已到期记录时的结算结果
     const qtyEl   = modal.querySelector("#opts-qty");
     const premEl  = modal.querySelector("#opts-premium");
@@ -10694,7 +10768,7 @@ function rsAdjustGrade(grade, rsResult) {
           ...(pendingLink ? { linkedCspId: pendingLink } : {}),
           ...(pendingIds ? { linkedCspIds: pendingIds } : {}),
           status: "pending",
-          createdAt: new Date().toISOString().slice(0, 10),
+          createdAt: todayET(),
         });
       } else {
         // Auto-detect parent CSP when not explicitly provided (direct sell)
@@ -10767,7 +10841,7 @@ function rsAdjustGrade(grade, rsResult) {
     premEl.placeholder = "从券商填写买回价";
     premEl.value = pos.manualMark != null ? pos.manualMark.toFixed(2) : "";
     const closeDateEl = modal.querySelector("#opts-close-date");
-    if (closeDateEl) closeDateEl.value = new Date().toISOString().slice(0, 10);
+    if (closeDateEl) closeDateEl.value = todayET();
     const calcEl = modal.querySelector("#opts-calc");
     const recalc = () => {
       const buyBack = parseFloat(premEl.value);
@@ -10790,7 +10864,7 @@ function rsAdjustGrade(grade, rsResult) {
       pos.status = "closed";
       pos.closePremium = buyBack;
       pos.realized = (pos.premium - buyBack) * 100 * pos.qty;
-      pos.closedAt = (closeDateEl && closeDateEl.value) || new Date().toISOString().slice(0, 10);
+      pos.closedAt = (closeDateEl && closeDateEl.value) || todayET();
       saveToStorage();
       modal.style.display = "none";
       if (isRoll) openOptionsSellModal({ sym: pos.sym, strat: pos.strat, qty: pos.qty, linkedCspId: pos.linkedCspId, linkedCspIds: pos.linkedCspIds });
@@ -10829,10 +10903,10 @@ function rsAdjustGrade(grade, rsResult) {
       premEl.placeholder = "按券商实际成交价填写";
       premEl.value = pos[slot.px] != null ? Number(pos[slot.px]).toFixed(2) : "";
       if (dateLabel) dateLabel.textContent = slot.dtLabel;
-      dateEl.value = pos[slot.dt] || new Date().toISOString().slice(0, 10);
+      dateEl.value = pos[slot.dt] || todayET();
     } else {
       if (dateLabel) dateLabel.textContent = "平仓日期";
-      dateEl.value = pos.closedAt || new Date().toISOString().slice(0, 10);
+      dateEl.value = pos.closedAt || todayET();
     }
 
     // Reclassify is an explicit button, not a silent dropdown: switching settlement type
@@ -10894,7 +10968,7 @@ function rsAdjustGrade(grade, rsResult) {
 
     modal.querySelector("#opts-confirm-btn").onclick = () => {
       const px = parseFloat(premEl.value);
-      const date = dateEl.value || new Date().toISOString().slice(0, 10);
+      const date = dateEl.value || todayET();
       if (canReclass) {
         if (wantClosed) {
           if (isNaN(px) || px < 0) { formErr("请填写买回价格", "#opts-premium"); return; }
@@ -10938,7 +11012,7 @@ function rsAdjustGrade(grade, rsResult) {
     const closeDateLabel = modal.querySelector("#opts-row-close-date label");
     if (closeDateLabel) closeDateLabel.textContent = "成交日期";
     const closeDateEl = modal.querySelector("#opts-close-date");
-    if (closeDateEl) closeDateEl.value = new Date().toISOString().slice(0, 10);
+    if (closeDateEl) closeDateEl.value = todayET();
     const calcEl = modal.querySelector("#opts-calc");
     const spot = optSpot(pos.sym);
     const isCSP = pos.strat === "csp";
@@ -10967,7 +11041,7 @@ function rsAdjustGrade(grade, rsResult) {
       if (isNaN(fillPrice) || fillPrice <= 0) { formErr("请填写实际成交价格", "#opts-premium"); return; }
       pos.premium = fillPrice;
       pos.status = "open";
-      pos.openedAt = (closeDateEl && closeDateEl.value) || new Date().toISOString().slice(0, 10);
+      pos.openedAt = (closeDateEl && closeDateEl.value) || todayET();
       pos.entryDate = pos.openedAt;
       pos.entryDTE = pos.expiry ? _optDTE(pos.expiry) : null;
       pos.underlyingAtEntry = spot || null;
@@ -11013,7 +11087,7 @@ function rsAdjustGrade(grade, rsResult) {
       const prem = parseFloat(premEl.value);
       if (isNaN(prem) || prem < 0) { formErr("请填写当前期权价格 (Mark)", "#opts-premium"); return; }
       pos.manualMark = prem;
-      pos.manualMarkAt = new Date().toISOString().slice(0, 10);
+      pos.manualMarkAt = todayET();
       saveToStorage();
       modal.style.display = "none";
       renderSimOptions();
@@ -11055,7 +11129,7 @@ function rsAdjustGrade(grade, rsResult) {
     modal.querySelector("#opts-confirm-btn").onclick = () => {
       const exitPrice = parseFloat(exitEl.value);
       if (isNaN(exitPrice) || exitPrice <= 0) { formErr("请填写出仓价", "#opts-premium"); return; }
-      const exitDate = new Date().toISOString().slice(0, 10);
+      const exitDate = todayET();
       batches.forEach(b => { b.assignedStockSold = true; b.assignedExitPrice = exitPrice; b.assignedExitDate = exitDate; });
       // pos.realized stays as the option-only premium set at assignment — the stock's
       // own exit P&L (strike → exitPrice) is derived directly from these fields wherever
@@ -11173,6 +11247,15 @@ function rsAdjustGrade(grade, rsResult) {
   // renderMonthlyBacktest() 是真实仓（Dashboard）和模拟仓（Sim）共用的核心实现，两边仅数据源
   // （HOLDINGS/CLOSED_POSITIONS vs SIM_HOLDINGS/SIM_CLOSED）、DOM 挂载点、峰值追踪的 localStorage
   // key、以及"已平仓交易去哪看"的提示文案不同。
+  // 全部历史的盈利峰值直接由平仓记录逐日累加得出，不再靠「这台设备打开页面时见过的最高值」——
+  // 那个数每台设备不一样，也会漏掉没打开页面的日子。同一天的几笔合在一起算。
+  function lifetimePeak(records) {
+    const byDay = {};
+    records.forEach(r => { const d = (r.closedAt || "").slice(0, 10); byDay[d] = (byDay[d] || 0) + (r.pnlFinal || 0); });
+    let cum = 0, peak = 0;
+    Object.keys(byDay).sort().forEach(d => { cum += byDay[d]; if (cum > peak) peak = cum; });
+    return { peak, ddPct: peak > 0 ? Math.max(0, (peak - cum) / peak * 100) : 0 };
+  }
   function simMonthlyPeakDrawdown(storageKey, monthKey, currentPnl) {
     if (_archView) storageKey = `trendo_archview_${_archView.id}_${storageKey}`;   // 不许写到真实模拟仓的峰值上
     let data = {};
@@ -11329,7 +11412,9 @@ function rsAdjustGrade(grade, rsResult) {
   // 牺牲"资金加权收益率"与"VOO同期"两边输入时点完全对齐的公平性，换取一个直观、可
   // 外部核对的月度基准数字——两者不再是学术意义上的精确配对比较，只是常规的月度参照。
   function vooCalendarPct(vooPrices, monthStart, endClose) {
-    const startClose = closeOnOrAfter(vooPrices, monthStart);
+    // 起点是**上月最后一个交易日**的收盘——市面上报的月涨跌幅都是这个口径；从本月第一天的
+    // 收盘算起会漏掉第一天那一根。
+    const startClose = closeOnOrBefore(vooPrices, _dayShift(monthStart, -1)) ?? closeOnOrAfter(vooPrices, monthStart);
     if (startClose == null || endClose == null) return null;
     return (endClose - startClose) / startClose * 100;
   }
@@ -11368,7 +11453,7 @@ function rsAdjustGrade(grade, rsResult) {
     }
     const promise = (async () => {
       try {
-        const r = await fetch(`/api/history?symbols=VOO&from=${monthKey}-01`);
+        const r = await fetch(`/api/history?symbols=VOO&from=${_dayShift(monthKey + "-01", -10)}`);
         if (!r.ok) throw new Error("history fetch failed");
         const { results, adjResults } = await r.json();
         // 优先用分红调整后的收盘价（Yahoo adjclose）——"VOO 这个月涨了多少"这种月度涨跌幅
@@ -11679,8 +11764,11 @@ function rsAdjustGrade(grade, rsResult) {
     // 几个 symbol 拿不到冻结价、优雅降级为用实时价占位（已有的 fallback 分支），
     // 不会拖累整个月份的判定。
     const [vooBatch, stockBatch] = await Promise.all([
-      _histFetchBatch("VOO", monthStart),
-      openSyms.length ? _histFetchBatch(openSyms.join(","), monthStart) : Promise.resolve({ results: {} }),
+      _histFetchBatch("VOO", _dayShift(monthStart, -10)),
+      // 25 个一批：服务端单次最多 50 个代码，超出的会被静默截掉、退回实时价
+      Promise.all(Array.from({ length: Math.ceil(openSyms.length / 25) }, (_, i) =>
+        _histFetchBatch(openSyms.slice(i * 25, i * 25 + 25).join(","), monthStart)))
+        .then(parts => ({ results: Object.assign({}, ...parts.map(p => p.results)) })),
     ]);
 
     // 分红调整后的收盘价优先——跟 fetchCurrentMonthBenchmark 同一个理由：不含分红的裸
@@ -11913,7 +12001,7 @@ function rsAdjustGrade(grade, rsResult) {
 
       const monthPnl = combinedItems.reduce((s, it) => s + it.pnl, 0);
       const monthCls = fmt.sign(monthPnl);
-      const { peak, ddPct } = simMonthlyPeakDrawdown(peakStorageKey, monthKey, monthPnl);
+      const { peak, ddPct } = (!scopeToMonth && mode === "closed") ? lifetimePeak(sourceArr) : simMonthlyPeakDrawdown(peakStorageKey, monthKey, monthPnl);
 
       const monthCostBasis = combinedItems.reduce((s, it) => s + (it.h.cost || 0) * (it.h.qty || 0), 0);
       const weightedPct = monthCostBasis > 0 ? monthPnl / monthCostBasis * 100 : null;
@@ -12128,7 +12216,7 @@ function rsAdjustGrade(grade, rsResult) {
             ${simTile("总投入金额", monthCostBasis > 0 ? "$" + Math.round(monthCostBasis).toLocaleString("en-US") : "—", "", "成本×数量合计")}
             ${simTile("资金加权收益率", weightedPct !== null ? pctTxt(weightedPct) : "—", weightedPct !== null ? (weightedPct >= 0 ? "up" : "down") : "", "已实现盈亏 ÷ 总投入")}
             ${simTile("平均持仓天数", avgDays !== null ? avgDays + " 天" : "—", "", "全部已平仓交易的平均持有时长")}
-            ${simTile(ddLabel, peak > 0 ? "−" + ddPct.toFixed(1) + "%" : "—", ddPct > 0 ? "down" : "", peak > 0 ? `峰值 ${fmt.signed(Math.round(peak))}` : "尚未产生正向峰值")}
+            ${simTile(ddLabel, peak > 0 ? "−" + ddPct.toFixed(1) + "%" : "—", ddPct > 0 ? "down" : "", peak > 0 ? `占盈利峰值 ${fmt.signed(Math.round(peak))} 的比例` : "尚未产生正向峰值")}
           </div>
           <div class="sim-a-stats">
             ${simTile("总盈利", fmt.signed(Math.round(grossWin)), "up", `${combinedWins.length} 笔合计`)}
@@ -12275,7 +12363,7 @@ function rsAdjustGrade(grade, rsResult) {
     const rows = SIM_HOLDINGS
       .map(h => {
         const today = todayPnlOf(h);
-        const todayPct = computeChangePct(h) ?? 0;
+        const todayPct = todayPctOf(h);
         return { sym: h.sym, name: h.name, today, todayPct };
       })
       .sort((a, b) => b.today - a.today);
@@ -12323,7 +12411,7 @@ function rsAdjustGrade(grade, rsResult) {
     const nav = simNotional + pnl + realizedPnl;
     const navSign = fmt.sign(pnl);
     const openWins   = SIM_HOLDINGS.filter(h => (h.pnlDollar || 0) > 0);
-    const openLosses = SIM_HOLDINGS.filter(h => (h.pnlDollar || 0) <= 0 && SIM_HOLDINGS.length > 0);
+    const openLosses = SIM_HOLDINGS.filter(h => (h.pnlDollar || 0) < 0);
     const avgOpenWinPct  = openWins.length   ? (openWins.reduce((s, h) => s + (h.pnlPct || 0), 0) / openWins.length * 100).toFixed(1) : null;
     const avgOpenLossPct = openLosses.length ? (openLosses.reduce((s, h) => s + Math.abs(h.pnlPct || 0), 0) / openLosses.length * 100).toFixed(1) : null;
     const floatSubParts = [];
@@ -12338,7 +12426,7 @@ function rsAdjustGrade(grade, rsResult) {
       ...SIM_CLOSED.map(h => ({ cost: h.cost || 0, qty: h.qty || 0, entry: h.entry, closedAt: h.closedAt })),
     ];
     if (allForUtil.length > 0 && simNotional > 0) {
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = todayET();
       let totalDollarDays = 0, earliest = null;
       allForUtil.forEach(p => {
         if (!p.entry) return;
@@ -12764,7 +12852,7 @@ function rsAdjustGrade(grade, rsResult) {
         if (heroPct) { heroPct.textContent = fmt.pct(h.pnlPct); heroPct.className = `pct ${pnlSign}`; }
         if (heroPnl) { heroPnl.textContent = fmt.signed(h.pnlDollar); heroPnl.className = `pnl ${pnlSign}`; }
         const heroR = $(".hero-price .hero-r", dr);
-        if (heroR && h.rMult != null) { heroR.textContent = fmt.rMult(h.rMult); heroR.className = `hero-r ${fmt.sign(h.rMult)}`; }
+        if (heroR) { heroR.textContent = fmt.rMult(h.rMult); heroR.className = `hero-r ${fmt.sign(h.rMult)}`; }
         const lb = $(".levelbar", dr);
         if (lb) { const tmp = document.createElement("div"); tmp.innerHTML = levelBar(h); lb.replaceWith(tmp.firstElementChild); }
         const rCell = $(".kv-grid .v.big", dr);
@@ -12793,13 +12881,10 @@ function rsAdjustGrade(grade, rsResult) {
   function simDeleteClosedPosition(sym, entry, cost, closedAt, merged) {
     if (entry != null && cost != null && !isNaN(cost)) {
       if (merged) {
-        for (let i = SIM_CLOSED.length - 1; i >= 0; i--) {
-          const c = SIM_CLOSED[i];
-          if (c.sym === sym && c.entry === entry && Math.abs(c.cost - cost) < 0.001) {
-            tombAddExit("sc", c);
-            SIM_CLOSED.splice(i, 1);
-          }
-        }
+        tradeRecordsOf(SIM_CLOSED, SIM_HOLDINGS, sym, entry, cost).forEach(c => {
+          tombAddExit("sc", c);
+          SIM_CLOSED.splice(SIM_CLOSED.indexOf(c), 1);
+        });
       } else {
         const idx = SIM_CLOSED.findIndex(c =>
           c.sym === sym && c.entry === entry && Math.abs(c.cost - cost) < 0.001 &&
@@ -12880,7 +12965,7 @@ function rsAdjustGrade(grade, rsResult) {
     r.days = calcTradingDays(pos.entry, cd);
     r.pnlDollar = Math.round((cp - pos.cost) * pos.qty + ccNet(pos));
     r.pnlPct = (pos.cost > 0 && pos.qty > 0) ? r.pnlDollar / (pos.cost * pos.qty) : 0;
-    r.rMult = pos.risk1R > 0 ? (cp - pos.cost) / pos.risk1R : 0;
+    r.rMult = pos.risk1R > 0 ? (cp - pos.cost) / pos.risk1R : null;
     r.pnlFinal = r.pnlDollar;
     r.exitReason = "manual";
     r._xid = newExitId(); r._xat = nowStamp();
@@ -12915,7 +13000,7 @@ function rsAdjustGrade(grade, rsResult) {
     if (!SIM_HOLDINGS.length && !SIM_CLOSED.length) { toast("当前模拟仓没有任何记录可存", "warn"); return false; }
     // 等进行中的同步落地，免得存的是半新半旧的内容
     for (let i = 0; i < 20 && _syncActive > 0; i++) await new Promise(r => setTimeout(r, 250));
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayET();
     const closedCopy = SIM_CLOSED.map(h => { const x = JSON.parse(JSON.stringify(h)); delete x.spark; return x; });
     const pc = await archPrevCloses(SIM_HOLDINGS);
     const archClosed = SIM_HOLDINGS.map(h => {
@@ -13065,7 +13150,7 @@ function rsAdjustGrade(grade, rsResult) {
     const usable = !!syncKey && !_demoMode;
     const open = SIM_HOLDINGS.length, pend = SIM_PENDING.length + SIM_CLOSE_PENDING.length;
     const sum = archSummary(SIM_CLOSED);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayET();
     body.innerHTML = `
       <div class="sim-section-label"><span class="ssl-zh">存档当前一期</span><span class="ssl-en">Archive</span><span class="ssl-rule"></span></div>
       <div class="sa-box">
@@ -13148,7 +13233,7 @@ function rsAdjustGrade(grade, rsResult) {
     if (simNewBtn) simNewBtn.addEventListener("click", () => {
       newPositionContext = "sim";
       const _cap = $("#form-sizer-capital"); if (_cap) _cap.value = simNotional;
-      const fd = $("#form-date"); if (fd) fd.value = new Date().toISOString().slice(0, 10);
+      const fd = $("#form-date"); if (fd) fd.value = todayET();
       const fe = $("#form-earnings"); if (fe) fe.value = "";
       // Show order type selector for sim
       const orderRow = $("#form-order-type-row");
@@ -13215,8 +13300,7 @@ function rsAdjustGrade(grade, rsResult) {
   }
 
   function generatePortfolioCurve(period) {
-    const today    = new Date();
-    const todayStr = today.toISOString().slice(0, 10);
+    const todayStr = currentSessionStr();
     const allPos   = [...HOLDINGS, ...CLOSED_POSITIONS];
 
     const livePnl      = HOLDINGS.reduce((s, h) => s + (h.pnlDollar || 0), 0);
@@ -13225,16 +13309,13 @@ function rsAdjustGrade(grade, rsResult) {
     // last point always matches the number shown on the Dashboard.
     const realizedPnl  = CLOSED_POSITIONS.reduce((s, h) => s + (h.pnlFinal || 0), 0);
     const liveValue    = totalNotional + livePnl + realizedPnl;
-    const liveTodayPnl = HOLDINGS.reduce((s, h) => s + ((h.last || 0) - (h.prevClose || h.last || 0)) * (h.qty || 0), 0);
+    const liveTodayPnl = portfolioDayPnl();
 
     const getDayPnl = d => d === todayStr ? liveTodayPnl : (histPnlLog[d] ?? dailyPnlLog[d] ?? 0);
 
     const getTradingDays = n => {
-      const days = [], d = new Date(today);
-      while (days.length < n) {
-        if (d.getDay() !== 0 && d.getDay() !== 6) days.unshift(d.toISOString().slice(0, 10));
-        d.setDate(d.getDate() - 1);
-      }
+      const days = [];
+      for (let d = todayStr; days.length < n; d = _dayShift(d, -1)) if (isTradingDay(d)) days.unshift(d);
       return days;
     };
 
@@ -13274,7 +13355,7 @@ function rsAdjustGrade(grade, rsResult) {
         const entryDate = pos.entry?.slice(0, 10);
         const closeDate = pos.closedAt?.slice(0, 10);
         if (!entryDate || d < entryDate) return;
-        if (closeDate && d > closeDate) { pnl += pos.pnlFinal || 0; return; }
+        if (closeDate && d >= closeDate) { pnl += pos.pnlFinal || 0; return; }
         const ySym  = pos.kind === "crypto" ? `${pos.sym}-USD` : pos.sym;
         const price = priceAt(ySym, d);
         if (price == null) return;
@@ -13297,16 +13378,18 @@ function rsAdjustGrade(grade, rsResult) {
       return { values: days.map(d => portfolioAt(d)), labels, dailyChanges };
     }
 
-    // year: portfolio value at the last trading day of each of the 12 calendar months
-    const monthEndValues = Array.from({length: 12}, (_, i) => {
-      const d = new Date(today.getFullYear(), today.getMonth() - 11 + i + 1, 0); // last day of month
-      if (d >= today) return liveValue;
-      while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1);
-      return portfolioAt(d.toISOString().slice(0, 10));
+    // year: 最近 12 个月各自月末的总资产；多算一个再往前的月末，第一个月的变动才有起点
+    const [ty, tm] = todayStr.split("-").map(Number);
+    const ends = Array.from({ length: 13 }, (_, i) => {
+      if (i === 12) return liveValue;
+      let d = new Date(Date.UTC(ty, tm - 12 + i, 0)).toISOString().slice(0, 10);   // 当月最后一天
+      while (!isTradingDay(d)) d = _dayShift(d, -1);
+      return portfolioAt(d);
     });
-    const monthPnls = monthEndValues.map((v, i) => v - (i === 0 ? totalNotional : monthEndValues[i - 1]));
-    const labels = Array.from({length: 12}, (_, i) =>
-      new Date(today.getFullYear(), today.getMonth() - 11 + i, 1).toLocaleDateString("en-US", { month: "short" })
+    const monthEndValues = ends.slice(1);
+    const monthPnls = monthEndValues.map((v, i) => v - ends[i]);
+    const labels = Array.from({ length: 12 }, (_, i) =>
+      new Date(ty, tm - 12 + i, 1).toLocaleDateString("en-US", { month: "short" })
     );
     return { values: monthEndValues, labels, dailyChanges: monthPnls };
   }
@@ -13498,7 +13581,7 @@ function rsAdjustGrade(grade, rsResult) {
     const realAvgPct = realItems.length ? realItems.reduce((s, it) => s + it.pct, 0) / realItems.length : null;
     const realMedPct = simMedian(realPctSorted);
     const { peak: realPeak, ddPct: realDdPct } = total > 0
-      ? simMonthlyPeakDrawdown("trendo_real_closed_lifetime_peak", "lifetime", totalPnl)
+      ? lifetimePeak(closedRaw)
       : { peak: 0, ddPct: 0 };
     const realBest  = realItems.length ? realItems.reduce((a, b) => (b.pct > a.pct ? b : a)) : null;
     const realWorst = realItems.length ? realItems.reduce((a, b) => (b.pct < a.pct ? b : a)) : null;
@@ -13558,7 +13641,7 @@ function rsAdjustGrade(grade, rsResult) {
           ${rheroStat("已实现盈亏", total ? fmt.signed(Math.round(totalPnl)) : "—", fmt.sign(totalPnl), total ? `${total} 笔已平仓` : "暂无数据")}
           ${rheroStat("资金加权收益率", weightedPct !== null ? (weightedPct >= 0 ? "+" : "") + weightedPct.toFixed(1) + "%" : "—", weightedPct !== null ? fmt.sign(weightedPct) : "", "可与大盘同期同层对比")}
           ${rheroStat("总体胜率", winRate !== null ? winRate + "%" : "—", winRate === null ? "" : parseFloat(winRate) >= 50 ? "up" : "down", total ? `${wins.length}胜 / ${losses.length}负${evens.length > 0 ? ` / ${evens.length}平` : ""}` : "")}
-          ${rheroStat("历史回撤", realPeak > 0 ? (realDdPct >= 0.05 ? "−" : "") + realDdPct.toFixed(1) + "%" : "—", realDdPct >= 0.05 ? "down" : "", realPeak > 0 ? `峰值 ${fmt.signed(Math.round(realPeak))}` : "尚未产生正向峰值")}
+          ${rheroStat("历史回撤", realPeak > 0 ? (realDdPct >= 0.05 ? "−" : "") + realDdPct.toFixed(1) + "%" : "—", realDdPct >= 0.05 ? "down" : "", realPeak > 0 ? `占盈利峰值 ${fmt.signed(Math.round(realPeak))} 的比例` : "尚未产生正向峰值")}
         </div>
 
         <div class="simb-subtitle">
@@ -13622,7 +13705,7 @@ function rsAdjustGrade(grade, rsResult) {
       ${(() => {
         const sv = curveData.values[0], ev = curveData.values[curveData.values.length - 1];
         const pChg = ev - sv, pPct = sv > 0 ? pChg / sv * 100 : 0;
-        const pLbl = { week: "本周", month: "近月", year: "近年" }[equityPeriod] ?? "";
+        const pLbl = { week: "近5日", month: "近月", year: "近年" }[equityPeriod] ?? "";
         const pCls = fmt.sign(pChg);
         return `<div class="analytics-card" style="margin-bottom:14px">
         <div class="ec-header">
@@ -14267,7 +14350,7 @@ function rsAdjustGrade(grade, rsResult) {
     Object.entries(merged).forEach(([d, v]) => {
       if (v == null || !isFinite(v)) return;
       const dow = parseLocalDate(d).getDay();           // 0=Sun … 6=Sat
-      if (dow === 0 || dow === 6) return;
+      if (!isTradingDay(d)) return;
       buckets[dow - 1].push(v);
       if (!firstDate || d < firstDate) firstDate = d;
       if (!lastDate  || d > lastDate)  lastDate  = d;
@@ -14345,8 +14428,8 @@ function rsAdjustGrade(grade, rsResult) {
   }
 
   function pnlCalendarHTML(year, month, extraStyle = "margin-bottom:14px") {
-    const today    = new Date();
-    const todayStr = today.toISOString().slice(0, 10);
+    const todayStr = currentSessionStr();          // 实时盈亏落在哪一格
+    const today    = parseLocalDate(todayStr);
 
     // Realized PnL grouped by close date
     const pnlMap = {};
@@ -14361,7 +14444,7 @@ function rsAdjustGrade(grade, rsResult) {
     // For today: live calculation; for past days: use stored dailyPnlLog
     const isCurrentMonth = (today.getFullYear() === year && today.getMonth() === month);
     const liveTodayPnl = isCurrentMonth
-      ? HOLDINGS.reduce((s, h) => s + Math.round(((h.last || 0) - (h.prevClose || h.last || 0)) * (h.qty || 0)), 0)
+      ? portfolioDayPnl()
       : 0;
 
     // Entry map: date → [{sym, pnl}]
@@ -15064,7 +15147,7 @@ function rsAdjustGrade(grade, rsResult) {
         setTimeout(() => {
           const ti = $("#form-ticker"); if (ti) ti.value = item.sym;
           const ei = $("#form-entry");  if (ei && item.price) ei.value = item.price;
-          const fd = $("#form-date"); if (fd) fd.value = new Date().toISOString().slice(0, 10);
+          const fd = $("#form-date"); if (fd) fd.value = todayET();
           const fe = $("#form-earnings"); if (fe) fe.value = "";
           openModal("new-position-modal");
         }, 80);
@@ -15405,7 +15488,7 @@ function rsAdjustGrade(grade, rsResult) {
         sym, name: $("#wl-name").value.trim() || sym,
         color: "oklch(0.35 0.01 250)",
         price: parseFloat($("#wl-price").value) || null,
-        note: "", addedAt: new Date().toISOString().slice(0, 10),
+        note: "", addedAt: todayET(),
       });
       saveToStorage();
       form.reset();
@@ -16586,7 +16669,7 @@ function rsAdjustGrade(grade, rsResult) {
         setup: data.recommendation?.label ?? "",
         bxScore: data.scores?.overall ?? 50,
         bxSlope: 0,
-        note: "", addedAt: new Date().toISOString().slice(0, 10),
+        note: "", addedAt: todayET(),
         _aiGrade: data.scores?.grade,
       });
       saveToStorage(); renderWatchlist();
@@ -16600,7 +16683,7 @@ function rsAdjustGrade(grade, rsResult) {
       setTimeout(() => {
         const ti = $("#form-ticker"); if (ti) ti.value = data.sym;
         const ei = $("#form-entry");  if (ei && data.price) ei.value = data.price.toFixed(2);
-        const fd = $("#form-date");   if (fd) fd.value = new Date().toISOString().slice(0, 10);
+        const fd = $("#form-date");   if (fd) fd.value = todayET();
         openModal("new-position-modal");
       }, 80);
     });

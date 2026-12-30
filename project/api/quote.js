@@ -37,13 +37,12 @@ export default async function handler(req, res) {
 
   const results = {};
 
-  // US regular session: Mon–Fri 13:30–21:00 UTC. Determines prevClose bar selection —
-  // when closed, `last` equals the most recent completed close, so the daily change
-  // must reference the session before it (see comments in the Yahoo block).
-  const _now = new Date();
-  const _mins = _now.getUTCHours() * 60 + _now.getUTCMinutes();
-  const marketOpen = _now.getUTCDay() >= 1 && _now.getUTCDay() <= 5 &&
-                     _mins >= 13 * 60 + 30 && _mins < 21 * 60;
+  // 美股常规时段按美东挂钟 9:30–16:00 判定（与客户端 isUSMarketOpen 同一口径）。早先写死
+  // UTC 13:30–21:00：夏令时的盘后一小时、冬令时的盘前一小时会被当成盘中，取到盘外成交价。
+  const _et = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", hour12: false, weekday: "short", hour: "2-digit", minute: "2-digit" })
+    .formatToParts(new Date()).reduce((o, x) => (o[x.type] = x.value, o), {});
+  const _mins = (+_et.hour % 24) * 60 + +_et.minute;
+  const marketOpen = !["Sat", "Sun"].includes(_et.weekday) && _mins >= 9 * 60 + 30 && _mins < 16 * 60;
 
   // Polygon daily bars (ascending) for the past ~9 days. Used by both fallbacks below.
   // We do NOT use Polygon /prev: after the close it returns TODAY's finalized bar, so
@@ -232,8 +231,8 @@ export default async function handler(req, res) {
       (d.tickers || []).forEach(t => {
         const sym = t.ticker.replace(/^X:/, "").replace(/USD$/, "");
         results[sym] = {
-          last:      t.min?.c ?? t.day?.c ?? t.prevDay?.c ?? t.lastTrade?.p ?? null,
-          prevClose: t.prevDay?.c ?? null,
+          last:      t.min?.c || t.day?.c || t.lastTrade?.p || t.prevDay?.c || null,
+          prevClose: t.prevDay?.c || null,
           changePct: t.todaysChangePerc ?? null,
         };
       });
