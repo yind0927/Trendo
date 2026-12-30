@@ -2127,8 +2127,6 @@
   .page-subtab.active { background: var(--accent); color: var(--bg-0); }
   .page-subtab:not(.active):hover { color: var(--fg-1); background: var(--line); }
   .page-subtab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .bp-wrap { max-width:960px; }
-  .bp-head { display:flex; align-items:center; gap:8px; justify-content:flex-end; font-size:11px; margin:-2px 0 8px; }
   .bp-refresh { background:none; border:1px solid var(--line); color:var(--fg-2); border-radius:8px; width:26px; height:24px; cursor:pointer; font-size:13px; line-height:1; }
   .bp-refresh:hover { color:var(--fg-0); background:var(--line); }
   .bp-u { font-size:12px; color:var(--fg-3); font-weight:500; }
@@ -2174,7 +2172,6 @@
   .bp-card .v { font-size:22px; font-weight:700; font-family:var(--f-mono); margin-top:4px; }
   .bp-card .s { font-size:11px; color:var(--fg-3); margin-top:3px; }
   .bp-warn { font-size:11.5px; color:var(--warn); background:var(--bg-2); border-radius:8px; padding:8px 12px; margin-bottom:14px; line-height:1.5; }
-  .bp-sec { font-size:11px; font-weight:700; letter-spacing:.06em; color:var(--fg-3); text-transform:uppercase; margin:18px 0 8px; }
   .bp-tbl { width:100%; border-collapse:collapse; font-size:12px; }
   .bp-tbl th { text-align:left; font-weight:600; color:var(--fg-3); font-size:10.5px; padding:4px 8px; border-bottom:1px solid var(--line); }
   .bp-tbl td { padding:6px 8px; border-bottom:1px solid var(--line); font-family:var(--f-mono); }
@@ -2197,8 +2194,12 @@
   .bp-empty { color:var(--fg-3); font-size:12.5px; padding:24px 4px; line-height:1.7; }
   .bp-note { color:var(--fg-3); font-size:11px; line-height:1.6; margin-top:14px; }
   @media (max-width:768px) { .bp-latest { grid-template-columns:1fr; } .bp-sum { grid-template-columns:repeat(2,1fr); } .bp-sides { grid-template-columns:1fr; } .bp-side-big { font-size:21px; } .bp-card .v { font-size:19px; } }
-  .insp-panel-in { animation: insp-in .18s cubic-bezier(.22,1,.36,1) both; }
-  @keyframes insp-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .insp-panel-in { animation: insp-in .18s ease-out; }
+  @keyframes insp-in { from { opacity: 0; } to { opacity: 1; } }
+  /* 灵感页三个页签与模拟仓同一套：同宽、同一条左右边线、都以 .sim-section-label 起头 */
+  #insp-watchlist-panel > * { max-width: none !important; margin-left: 0 !important; margin-right: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
+  #inspirations-view .sim-section-label .btn, #inspirations-view .sim-section-label .bp-refresh { margin: -8px 0; }
+  .events-stale .btn { margin-left: 8px; font-size: 11px; padding: 3px 10px; height: auto; }
   @media (prefers-reduced-motion: reduce) { .insp-panel-in { animation: none; } }
   /* ── Trade share card ── */
   .share-preview { background:var(--bg-0); border:1px solid var(--line); border-radius:12px;
@@ -3594,7 +3595,7 @@
   .wl-bx-compact .bx-row-label { font-size: 10px; margin-bottom: 5px; }
 
   /* ── Stock Analysis Panel ──────────────────────────────────────────────── */
-  .wl-analyze-wrap { max-width: 960px; margin: 0 auto; padding: 14px 20px 6px; }
+  .wl-analyze-wrap { padding: 0 0 6px; }
   .wl-analyze-form { display: flex; gap: 8px; }
   .wl-analyze-input {
     flex: 1; background: var(--bg-1); border: 1px solid var(--line);
@@ -3633,14 +3634,9 @@
 
   /* Preparation 页的模块间隔：波动画像在最顶上，与下方 AI 分析/自选列表之间
      用一条渐隐分隔线断开，避免读成同一块内容的延续 */
-  .insp-block { max-width:960px; margin:0 auto; padding:4px 20px 0; }
-  .insp-sep { max-width:960px; margin:28px auto 24px; padding:0 20px; }
-  .insp-sep::before { content:""; display:block; height:1px;
-    background:linear-gradient(90deg, transparent, var(--line) 18%, var(--line) 82%, transparent); }
 
   /* ── 波动画像 · Move Profile ─────────────────────────────────────────── */
-  .mv-card { margin-top: 4px; }
-  .mv-form { display:flex; gap:8px; margin:12px 0 10px; }
+  .mv-form { display:flex; gap:8px; margin:0 0 10px; }
   .mv-input { flex:1; min-width:0; box-sizing:border-box; background:var(--bg-2); border:1px solid var(--line);
     border-radius:8px; padding:9px 12px; color:var(--fg-1); font-size:13px; font-family:var(--f-mono);
     letter-spacing:.04em; text-transform:uppercase; }
@@ -3758,8 +3754,6 @@
     .mv-mid-name { font-size:10px; }
     .mv-mid-mult { font-size:8.5px; }
     .mv-use-l { font-size:11px; }
-    .insp-block { padding:4px 12px 0; }
-    .insp-sep { margin:20px auto 18px; padding:0 12px; }
     .mv-skel-grid { grid-template-columns:repeat(2,1fr); }
     .mv-freq-t { font-size:9px; }
     .mv-freq-legend { gap:9px; }
@@ -3946,7 +3940,7 @@
   .sa-age { font-size: 10px; color: var(--fg-3); margin-left: auto; font-family: var(--f-mono); }
 
   @media (max-width: 768px) {
-    .wl-analyze-wrap { padding: 10px 0 4px; }
+    .wl-analyze-wrap { padding: 0 0 4px; }
     #wl-analysis-panel { padding-left: 0 !important; padding-right: 0 !important; }
     .wl-history { padding-left: 0; padding-right: 0; }
     .sa-scores { padding: 12px 14px; }
@@ -5903,7 +5897,6 @@
     table.holdings td.ticker .nm, table.sim-holdings td.ticker .nm { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
     table.holdings td.ticker .meta, table.sim-holdings td.ticker .meta { min-width: 0; }
     /* 各页模块左右对齐同一条线 */
-    .insp-block, .wl-analyze-wrap, .wl-history, .wl-scoring-panel, .wl-list-hd, #wl-form-body, .insp-sep { padding-left: 0 !important; padding-right: 0 !important; }
     .opts-ws-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border-radius: 8px; overflow: hidden; }
     .opts-ws-rows > .opts-ws-grid { display: contents; }
     /* 触控尺寸 */
@@ -6333,8 +6326,9 @@
   <div id="insp-brief-panel" style="display:none"></div>
 
   <!-- Journal sub-panel -->
-  <div id="insp-journal-panel" style="margin-top:8px;display:none">
-    <div class="journal-filters-row" style="padding:6px 0 12px">
+  <div id="insp-journal-panel" style="display:none">
+    <div class="sim-section-label"><span class="ssl-zh">交易复盘</span><span class="ssl-en">Journal</span><span class="ssl-rule"></span></div>
+    <div class="journal-filters-row" style="padding:0 0 12px">
       <button class="filter-chip active" data-journal-filter="all">所有</button>
       <button class="filter-chip" data-journal-filter="open">持仓中</button>
       <button class="filter-chip" data-journal-filter="closed">已平仓</button>
@@ -6345,8 +6339,9 @@
   <!-- Preparation sub-panel -->
   <div id="insp-watchlist-panel">
     <!-- Move Profile: 按标的自身波动特性自适应分档的日涨跌频率分布 -->
-    <div id="move-profile" class="insp-block"></div>
-    <div class="insp-sep"></div>
+    <div class="sim-section-label"><span class="ssl-zh">波动画像</span><span class="ssl-en">Move Profile</span><span class="ssl-rule"></span></div>
+    <div id="move-profile"></div>
+    <div class="sim-section-label"><span class="ssl-zh">AI 分析</span><span class="ssl-en">AI Analysis</span><span class="ssl-rule"></span></div>
     <!-- AI Analysis Search Bar -->
     <div class="wl-analyze-wrap">
       <form id="wl-analyze-form" class="wl-analyze-form" autocomplete="off">
@@ -6367,8 +6362,8 @@
     <div id="wl-scoring-rules" class="wl-scoring-panel"></div>
     <!-- Watchlist Section -->
     <div class="wl-list-hd">
-      <div class="sim-section-label is-major" style="margin-top:20px">
-        <span class="ssl-zh">自选列表</span>
+      <div class="sim-section-label">
+        <span class="ssl-zh">自选列表</span><span class="ssl-en">Watchlist</span><span class="ssl-rule"></span>
         <button class="btn" id="wl-toggle-form" style="font-size:11px;padding:4px 10px;height:auto;margin-left:auto">+ 手动添加</button>
       </div>
     </div>
@@ -7128,8 +7123,8 @@
   </div>
 </div>
 
-<script src="data.js?v=952"></script>
-<script src="desk.js?v=952"></script>
+<script src="data.js?v=953"></script>
+<script src="desk.js?v=953"></script>
 <script>
 if ("serviceWorker" in navigator) {
   // Auto-reload when a new SW activates (skipWaiting in install + claim in activate

@@ -4187,72 +4187,60 @@ function rsAdjustGrade(grade, rsResult) {
   }
 
   // ============ EVENTS CALENDAR ============
-  // Batch-refreshes h.earnings for every real + sim holding via /api/earnings, since the
-  // field is otherwise only ever set once (manually, at position-open time) and drifts stale
-  // the moment that quarter's earnings pass — leaving the calendar empty for old positions.
-  // Cached per-symbol for 24h (and re-checked once a cached date has already passed) so this
-  // stays a single burst of parallel requests per day, not a request per holding per reload.
-  let _earningsFetchInFlight = false;
-  async function fetchAllEarnings() {
-    // applyCloudData can fire several times in a session (initial pull, visibilitychange
-    // pull-if-newer); without this guard each one would re-issue the whole burst.
-    if (_earningsFetchInFlight) return;
+  // 给现持仓 + 模拟仓批量补财报日期（ETF / 加密没有财报，不查）。按代码缓存 24 小时，日期过了就重查。
+  // **只缓存「查到了」和「确实没有」**：请求失败（限流、超时）不进缓存，记在 _earn.fails 里由模块
+  // 如实写出来，一分钟后自动再试、最多 3 轮。旧版把失败也当「没有」存一天，日历会整块空着。
+  const EARN_CACHE = "trendo_earnings_cache_v2";
+  const _earn = { busy: false, again: false, fails: {}, tries: 0, timer: 0 };
+  try { localStorage.removeItem("trendo_earnings_cache_v1"); } catch (_) {}
 
-    const CACHE_KEY = "trendo_earnings_cache_v1";
-    const CACHE_TTL = 24 * 3600 * 1000;
+  async function fetchAllEarnings(force) {
+    if (_earn.busy) { _earn.again = true; return; }     // 途中云同步换了持仓：跑完再补一轮
+    clearTimeout(_earn.timer);
     let cache = {};
-    try { cache = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}"); } catch (_) {}
-
+    try { cache = JSON.parse(localStorage.getItem(EARN_CACHE) || "{}"); } catch (_) {}
+    const all = () => [...HOLDINGS, ...SIM_HOLDINGS].filter(h => h.kind !== "crypto" && h.kind !== "etf");
     const today = new Date(); today.setHours(0, 0, 0, 0);
-    const syms = [...new Set(
-      [...HOLDINGS, ...SIM_HOLDINGS].filter(h => h.kind !== "crypto").map(h => h.sym)
-    )];
-    if (!syms.length) return;
-
-    const now = Date.now();
-    const stale = syms.filter(sym => {
+    // 缓存里已有的日期也要落到持仓上：新开的仓、云端拉下来的仓都可能没带这个字段
+    const apply = () => {
+      let n = 0;
+      all().forEach(h => {
+        const d = cache[h.sym]?.date;
+        if (d && parseLocalDate(d) >= today && h.earnings !== d) { h.earnings = d; n++; }
+      });
+      if (n) { saveDerived(); renderTable(); renderSimTable(); }   // 派生字段，不推高 savedAt
+      renderEvents();
+    };
+    const stale = [...new Set(all().map(h => h.sym))].filter(sym => {
       const c = cache[sym];
-      if (!c) return true;
-      if (now - new Date(c.checkedAt).getTime() > CACHE_TTL) return true;
-      // A cached date that has already passed means that quarter's report is out and the
-      // next one is not known yet — re-check rather than serving the expired date all day.
-      if (c.date && parseLocalDate(c.date) < today) return true;
-      return false;
-    });
+      return force === true && _earn.fails[sym] || !c || Date.now() - new Date(c.checkedAt).getTime() > 24 * 3600e3
+        || (c.date && parseLocalDate(c.date) < today);
+    }).sort();
+    _earn.fails = {};
+    _earn.busy = stale.length > 0;
+    apply();
     if (!stale.length) return;
 
-    _earningsFetchInFlight = true;
-    let results;
-    try {
-      results = await Promise.allSettled(stale.map(sym =>
-        fetch(`/api/earnings?sym=${encodeURIComponent(sym)}`)
-          .then(r => r.ok ? r.json() : null)
-          .then(d => ({ sym, date: d?.date || null }))
-      ));
-    } finally {
-      _earningsFetchInFlight = false;
+    for (let i = 0; i < stale.length; i += 12) {
+      const batch = stale.slice(i, i + 12);
+      let got = {}, why = "";
+      try {
+        const r = await fetch(`/api/earnings?syms=${batch.map(encodeURIComponent).join(",")}`, { signal: AbortSignal.timeout(35000) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        got = (await r.json()).results || {};
+      } catch (e) { why = e.name === "TimeoutError" ? "超时" : String(e.message || e); }
+      batch.forEach(sym => {
+        const g = got[sym];
+        if (g && !g.error) cache[sym] = { date: g.date || null, checkedAt: new Date().toISOString() };
+        else _earn.fails[sym] = g?.error || why || "无返回";
+      });
+      try { localStorage.setItem(EARN_CACHE, JSON.stringify(cache)); } catch (_) {}
+      if (i + 12 >= stale.length) _earn.busy = false;
+      apply();
     }
-
-    let changed = false;
-    results.forEach(r => {
-      if (r.status !== "fulfilled" || !r.value) return;
-      const { sym, date } = r.value;
-      cache[sym] = { date, checkedAt: new Date().toISOString() };
-      if (date) {
-        [...HOLDINGS, ...SIM_HOLDINGS].forEach(h => {
-          if (h.sym === sym && h.earnings !== date) { h.earnings = date; changed = true; }
-        });
-      }
-    });
-
-    try { localStorage.setItem(CACHE_KEY, JSON.stringify(cache)); } catch (_) {}
-
-    if (changed) {
-      saveDerived();   // 财报日期是回填来的派生字段，不能当作「这台设备更新」
-      renderTable();
-      renderSimTable();
-      renderEvents();
-    }
+    if (_earn.again) { _earn.again = false; return fetchAllEarnings(); }
+    if (!Object.keys(_earn.fails).length) _earn.tries = 0;
+    else if (_earn.tries++ < 3) _earn.timer = setTimeout(fetchAllEarnings, 65000);   // 额度按分钟恢复
   }
 
   // One-shot per day: fetch daily closes for all holdings and record the max close price
@@ -4369,15 +4357,19 @@ function rsAdjustGrade(grade, rsResult) {
     addFrom(SIM_HOLDINGS, "sim");
     entries.sort((a, b) => a.date - b.date);
 
-    // Surface already-reported dates instead of silently dropping them — an empty module
-    // otherwise looks identical whether there is genuinely nothing coming up or the stored
-    // dates simply went stale and the refresh has not landed yet.
-    const staleNote = stale.length
-      ? `<div class="events-stale">${[...new Set(stale)].length} 个持仓的财报日期已过期，正在更新…</div>`
-      : "";
+    // 空着的原因要写出来：查询中 / 查询失败 / 真的没有，三种看起来不能一样
+    const fails = Object.keys(_earn.fails);
+    const old = [...new Set(stale)].filter(s => !fails.includes(s));
+    const note = _earn.busy ? "正在查询财报日期…"
+      : fails.length ? `${fails.length} 只没查到财报日期：${fails.slice(0, 6).join("、")}${fails.length > 6 ? " 等" : ""}（${_earn.fails[fails[0]]}）<button class="btn" id="events-retry">重试</button>`
+      : old.length ? `${old.join("、")} 的上次财报已过，下一次日期尚未公布` : "";
+    const staleNote = note ? `<div class="events-stale">${note}</div>` : "";
+    const wire = () => el.querySelector("#events-retry")?.addEventListener("click", () => { _earn.tries = 0; fetchAllEarnings(true); });
 
     if (!entries.length) {
-      el.innerHTML = staleNote || `<div class="events-empty">持仓中暂无已知财报日期</div>`;
+      el.innerHTML = staleNote || `<div class="events-empty">${[...HOLDINGS, ...SIM_HOLDINGS].some(h => h.kind !== "etf" && h.kind !== "crypto")
+        ? "持仓中暂无已知财报日期" : "持仓里没有个股（ETF 与加密货币没有财报）"}</div>`;
+      wire();
       return;
     }
 
@@ -4395,6 +4387,7 @@ function rsAdjustGrade(grade, rsResult) {
           <div class="evt-days" style="color:${urgColor}">${daysLabel}</div>
         </div>`;
     }).join("") + staleNote;
+    wire();
   }
 
   function renderBottom() {
@@ -7093,7 +7086,10 @@ function rsAdjustGrade(grade, rsResult) {
     const setHTML = html => {
       // 价格轮询每 30 秒会调一次渲染；内容没变就不动 DOM，免得闪烁、冲掉选区
       if (html === _bp.sig && el.firstChild) return false;
-      _bp.sig = html; el.innerHTML = html; return true;
+      _bp.sig = html;
+      // 加载 / 失败 / 空态也带同一行标题，内容到了之后下面的东西不会整体下移
+      el.innerHTML = html.includes("sim-section-label") ? html : `<div class="sim-section-label"><span class="ssl-zh">多空表现</span><span class="ssl-en">Long / Short</span><span class="ssl-rule"></span></div>` + html;
+      return true;
     };
     if (_bp.generating) { setHTML(`<div class="bp-empty">正在生成今天的 AI 总结并记录推荐标的…（约 10–20 秒）</div>`); return; }
     if (_bp.loading && !_bp.data) { setHTML(`<div class="bp-empty">加载记录…</div>`); return; }
@@ -7158,7 +7154,7 @@ function rsAdjustGrade(grade, rsResult) {
           <span class="bp-item-r">${r.s ? pc(r.s.last) : `<span class="bp-na">${r.fail ? "行情失败" : r.bad ? "代码无数据" : "待开盘"}</span>`}</span></div>
         ${r.note ? `<div class="bp-item-note">${bpEsc(r.note)}</div>` : ""}</div>`;
     const col = (d, nm) => `<div class="bp-col"><div class="bp-col-h ${d}">${nm}</div>${lc.rows.filter(r => r.dir === d).map(item).join("") || `<div class="bp-na" style="font-size:11.5px">没有给出</div>`}</div>`;
-    const latest = `<div class="bp-sec">最新一期 · ${lc.entryDay} 周${dowOf(lc.entryDay)}开盘入场</div>
+    const latest = `<div class="sim-section-label"><span class="ssl-zh">最新一期</span><span class="ssl-en">Latest</span><span class="ssl-rule"></span><span class="ssl-meta">${lc.entryDay} 周${dowOf(lc.entryDay)}开盘入场</span></div>
       <div class="bp-latest">${col("long", "做多")}${col("short", "做空")}</div>`;
 
     const whyTbl = Object.keys(BP_WHY).map(w => {
@@ -7190,12 +7186,12 @@ function rsAdjustGrade(grade, rsResult) {
     }).join("");
     const when = new Date(_bp.at || Date.now());
     const html = `<div class="bp-wrap">
-      <div class="bp-head"><span class="bp-na">更新于 ${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}</span>
+      <div class="sim-section-label"><span class="ssl-zh">多空表现</span><span class="ssl-en">Long / Short</span><span class="ssl-rule"></span><span class="ssl-meta">更新于 ${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}</span>
         <button class="bp-refresh" id="bp-refresh" title="重新读取记录与行情">↻</button></div>
       ${cards}${warn}${latest}
-      <div class="bp-sec">按理由类型（做多与做空合并，正 = 判断对）</div>
+      <div class="sim-section-label"><span class="ssl-zh">按理由类型</span><span class="ssl-en">By Reason</span><span class="ssl-rule"></span><span class="ssl-meta">多空合并 · 正 = 判断对</span></div>
       <table class="bp-tbl"><thead><tr><th>类型</th><th>5日</th><th>20日</th></tr></thead><tbody>${whyTbl}</tbody></table>
-      <div class="bp-sec">逐日记录</div>${days}
+      <div class="sim-section-label"><span class="ssl-zh">逐日记录</span><span class="ssl-en">Daily Log</span><span class="ssl-rule"></span></div>${days}
       <div class="bp-note">涨幅按市场标准口径：相对简报生成时已知的最后一个收盘价（前收）；N 日 = 从入场日起算的第 N 个已收盘交易日（入场日当天收盘 = 1 日，即行情软件的当日涨跌）。<b>多空差</b> = 当天做多组平均收益 − 做空组平均收益（大盘涨跌在差里抵消，回答「分不分得开赢家和输家」）；做空按相反方向计分（跑输才算对）。
       同一代码+方向再次出现只算第一次，其余标「重复」；查不到行情的标「代码无数据」或「行情失败」，都不进统计。没有「未被推荐的票」作对照。</div></div>`;
     if (setHTML(html)) {
@@ -14983,7 +14979,6 @@ function rsAdjustGrade(grade, rsResult) {
     }
 
     return `<div class="analytics-card mv-card">
-      ${atitle("波动画像", "Move Profile")}
       <form class="mv-form" id="mv-form" autocomplete="off" novalidate>
         <input id="mv-input" class="mv-input" data-upper placeholder="输入代码给出波动分布"
                autocapitalize="characters" spellcheck="false" maxlength="12" />
