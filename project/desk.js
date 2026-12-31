@@ -314,7 +314,7 @@
     const rows     = Object.values(sectorMap).sort((a, b) => b.amt - a.amt);
     // 板块内按投入金额降序——此前是 HOLDINGS 的录入顺序，第一个代码不一定是最大的那只。
     rows.forEach(s => s.syms && s.syms.sort((a, b) => b.amt - a.amt));
-    if (cashAmt > 0.5) rows.push({ name: "现金", color: "oklch(0.42 0.015 250)", amt: cashAmt, n: null, isCash: true });
+    if (cashAmt > 0.5) rows.push({ name: "现金", color: "var(--cash)", amt: cashAmt, n: null, isCash: true });
     const investedPct = base > 0 ? investedAmt / base * 100 : 0;
 
     if (!rows.length) return `
@@ -410,12 +410,12 @@
   const BX_GRADE_META = {
     "A+":  { color: "var(--up)",                 action: "积极开仓", pos: "满仓",  desc: "三时框架全面看涨" },
     "A":   { color: "var(--up)",                 action: "积极开仓", pos: "满仓",  desc: "周月线强势对齐" },
-    "A-":  { color: "oklch(0.77 0.15 158 / .85)",  action: "可以开仓", pos: "75%",  desc: "日线领先，周月支持" },
+    "A-":  { color: "oklch(var(--up-c) / .85)",  action: "可以开仓", pos: "75%",  desc: "日线领先，周月支持" },
     "B+":  { color: "var(--accent)",             action: "可以开仓", pos: "75%",  desc: "日线领先，中线中性" },
     "B":   { color: "var(--accent)",             action: "普通开仓", pos: "50%",  desc: "日线普通，周月线中等" },
     "B-":  { color: "var(--warn)",               action: "普通开仓", pos: "50%",  desc: "三时框均比较普通" },
     "C+":  { color: "var(--warn)",               action: "小仓进入", pos: "25%",  desc: "多时框整体较差" },
-    "C":   { color: "oklch(0.71 0.17 25 / .85)",   action: "暂缓",     pos: "不进场", desc: "多时框架不对齐" },
+    "C":   { color: "oklch(var(--down-c) / .85)",   action: "暂缓",     pos: "不进场", desc: "多时框架不对齐" },
     "Hold":{ color: "var(--fg-2)",               action: "持有现有", pos: "—",    desc: "日线→Bull，等待日线确认" },
     "Exit":{ color: "var(--down)",               action: "回避",     pos: "不进场", desc: "看跌信号，不宜开仓" },
   };
@@ -7560,7 +7560,7 @@ function rsAdjustGrade(grade, rsResult) {
         const key = seg.dataset.seg, val = e.target.dataset.val;
         if (key === "density") document.body.dataset.density = val;
         if (key === "font")    document.body.dataset.font = val;
-        if (key === "theme")   document.body.dataset.theme = val;
+        if (key === "theme")   applyTheme(val);
         if (key === "tape") {
           const tapeEl = document.querySelector(".tape");
           if (tapeEl) tapeEl.style.display = val === "hide" ? "none" : "";
@@ -7593,18 +7593,11 @@ function rsAdjustGrade(grade, rsResult) {
       }
     });
 
-    // theme toggle (dark / light)
-    const tt = $("#theme-toggle");
-    if (tt) tt.addEventListener("click", () => {
-      const cur = document.body.dataset.theme || "dark";
-      document.body.dataset.theme = cur === "dark" ? "light" : "dark";
-      setSegActive("theme", document.body.dataset.theme);
-      persist();
-    });
-
     // ── Load saved prefs ──
     const sv = k => localStorage.getItem(k);
-    const t = sv("trendo_ui_theme");   if (t) { document.body.dataset.theme = t;   setSegActive("theme", t); }
+    const t = sv("trendo_ui_theme") || "dark"; applyTheme(t); setSegActive("theme", t);
+    // 跟随系统：系统切换时立即跟着变
+    _sysLight?.addEventListener?.("change", () => { if (_themePref === "auto") applyTheme("auto"); });
     const d = sv("trendo_ui_density"); if (d) { document.body.dataset.density = d; setSegActive("density", d); }
     const f = sv("trendo_ui_font");
     const fv = f === "sans" ? "geist" : (f || "geist"); // migrate legacy "sans" value
@@ -7624,10 +7617,21 @@ function rsAdjustGrade(grade, rsResult) {
     setSegActive("refresh", String(normRefresh(sv("trendo_refresh_interval"))));
   }
 
+  // 主题：偏好存 dark / light / auto，body[data-theme] 始终是解析后的 dark 或 light
+  let _themePref = "dark";
+  const _sysLight = window.matchMedia?.("(prefers-color-scheme: light)");
+  function applyTheme(pref) {
+    _themePref = ["dark", "light", "auto"].includes(pref) ? pref : "dark";
+    const real = _themePref === "auto" ? (_sysLight?.matches ? "light" : "dark") : _themePref;
+    document.body.dataset.theme = real;
+    const mc = document.querySelector('meta[name="theme-color"]');
+    if (mc) mc.content = real === "light" ? "#ffffff" : "#0f1117";
+  }
+
   function persist() {
     localStorage.setItem("trendo_ui_density", document.body.dataset.density || "medium");
     localStorage.setItem("trendo_ui_font",    document.body.dataset.font    || "geist");
-    localStorage.setItem("trendo_ui_theme",   document.body.dataset.theme   || "dark");
+    localStorage.setItem("trendo_ui_theme",   _themePref);
     const hs = $("#hue-slider");
     if (hs) localStorage.setItem("trendo_ui_hue", hs.value);
     try {
@@ -8481,8 +8485,7 @@ function rsAdjustGrade(grade, rsResult) {
   function applySidebarActiveColor(page) {
     const links = $$(`#sidebar .navlink[data-page]`);
     if (!links.length) return;
-    const h = document.documentElement.style.getPropertyValue("--accent-h").trim() || "195";
-    const accent = `oklch(0.78 0.12 ${h})`;
+    const accent = "oklch(var(--accent-c))";
     links.forEach(a => {
       a.style.color      = a.dataset.page === page ? accent : "";
       a.style.fontWeight = a.dataset.page === page ? "600"  : "";
@@ -8869,7 +8872,7 @@ function rsAdjustGrade(grade, rsResult) {
     // Status badge
     let badgeColor, badgeTxt;
     if (from === "partial") {
-      badgeColor = "oklch(0.76 0.13 60)";
+      badgeColor = "var(--partial)";
       badgeTxt = `已减仓 ${h.trimPct || 0}%`;
       if (records.length > 1) badgeTxt += ` · ${records.length}次`;
     } else if (isClosed) {
@@ -13677,7 +13680,7 @@ function rsAdjustGrade(grade, rsResult) {
       { label: "< 0R",   sub: "亏损", color: "var(--down)",           check: r => r < 0 },
       { label: "0 – 1R", sub: "保本", color: "var(--fg-3)",           check: r => r >= 0 && r < 1 },
       { label: "1 – 2R", sub: "达标", color: "var(--up)",             check: r => r >= 1 && r < 2 },
-      { label: "2R +",   sub: "优秀", color: "oklch(0.85 0.13 158)",  check: r => r >= 2 },
+      { label: "2R +",   sub: "优秀", color: "var(--up)",  check: r => r >= 2 },
     ];
     const rBucketData = rBucketDefs.map(b => ({ ...b, pos: closedWithR.filter(h => b.check(h.rMult)) }));
     const rMaxCnt = Math.max(1, ...rBucketData.map(b => b.pos.length));
@@ -15964,12 +15967,12 @@ function rsAdjustGrade(grade, rsResult) {
     const ang = i => (i / N) * 2 * Math.PI - Math.PI / 2;
     const pt  = (i, f) => [+(cx + r * f * Math.cos(ang(i))).toFixed(1), +(cy + r * f * Math.sin(ang(i))).toFixed(1)];
     const rings = [0.25, 0.5, 0.75, 1].map(f =>
-      `<polygon points="${Array.from({length:N},(_,i)=>pt(i,f).join(",")).join(" ")}" fill="none" stroke="oklch(0.26 0.01 250)" stroke-width="0.8"/>`
+      `<polygon points="${Array.from({length:N},(_,i)=>pt(i,f).join(",")).join(" ")}" fill="none" stroke="var(--line)" stroke-width="0.8"/>`
     ).join("");
-    const spokes = Array.from({length:N},(_,i)=>{const[x,y]=pt(i,1);return`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="oklch(0.26 0.01 250)" stroke-width="0.8"/>`;}).join("");
+    const spokes = Array.from({length:N},(_,i)=>{const[x,y]=pt(i,1);return`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="var(--line)" stroke-width="0.8"/>`;}).join("");
     const dataPts = axes.map((a,i)=>pt(i,a.v/100).join(",")).join(" ");
-    const lbls = axes.map((a,i)=>{const[x,y]=pt(i,1.28);return`<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="9.5" fill="oklch(0.58 0.02 250)">${a.l}</text>`;}).join("");
-    return `<svg viewBox="0 0 200 185" class="sa-radar" xmlns="http://www.w3.org/2000/svg">${rings}${spokes}<polygon points="${dataPts}" fill="oklch(0.78 0.12 195 / 0.18)" stroke="oklch(0.78 0.12 195)" stroke-width="1.5" stroke-linejoin="round"/>${lbls}</svg>`;
+    const lbls = axes.map((a,i)=>{const[x,y]=pt(i,1.28);return`<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="9.5" fill="var(--fg-2)">${a.l}</text>`;}).join("");
+    return `<svg viewBox="0 0 200 185" class="sa-radar" xmlns="http://www.w3.org/2000/svg">${rings}${spokes}<polygon points="${dataPts}" fill="oklch(var(--accent-c) / 0.18)" stroke="oklch(var(--accent-c))" stroke-width="1.5" stroke-linejoin="round"/>${lbls}</svg>`;
   }
 
   // ── Grade color helper (also used in history cards) ──────────────────────
@@ -16394,11 +16397,11 @@ function rsAdjustGrade(grade, rsResult) {
 
     // Recommendation badge style (5 tiers)
     const recStyle = {
-      strong:    { bg: "oklch(0.77 0.15 158/0.22)", border: "oklch(0.77 0.15 158/0.7)",  text: "var(--up)",     glow: "0 0 8px oklch(0.77 0.15 158/0.35)" },
-      immediate: { bg: "oklch(0.77 0.15 158/0.14)", border: "oklch(0.77 0.15 158/0.45)", text: "var(--up)" },
-      watch:     { bg: "oklch(0.78 0.12 195/0.12)", border: "oklch(0.78 0.12 195/0.4)",  text: "var(--accent)" },
-      wait:      { bg: "oklch(0.80 0.15 75/0.12)",  border: "oklch(0.80 0.15 75/0.4)",   text: "var(--warn)" },
-      avoid:     { bg: "oklch(0.71 0.17 25/0.12)",  border: "oklch(0.71 0.17 25/0.4)",   text: "var(--down)" },
+      strong:    { bg: "oklch(var(--up-c)/0.22)", border: "oklch(var(--up-c)/0.7)",  text: "var(--up)",     glow: "0 0 8px oklch(var(--up-c)/0.35)" },
+      immediate: { bg: "oklch(var(--up-c)/0.14)", border: "oklch(var(--up-c)/0.45)", text: "var(--up)" },
+      watch:     { bg: "oklch(var(--accent-c)/0.12)", border: "oklch(var(--accent-c)/0.4)",  text: "var(--accent)" },
+      wait:      { bg: "oklch(var(--warn-c)/0.12)",  border: "oklch(var(--warn-c)/0.4)",   text: "var(--warn)" },
+      avoid:     { bg: "oklch(var(--down-c)/0.12)",  border: "oklch(var(--down-c)/0.4)",   text: "var(--down)" },
     }[recommendation?.action ?? "watch"] ?? {};
 
     // Metric formatters
@@ -16849,15 +16852,7 @@ function rsAdjustGrade(grade, rsResult) {
   // instead of hardcoded hex, so Market matches the v506 mint/coral token refresh.
   // mkAlpha avoids color-mix() — some tablet/older-WebKit browsers render nested or
   // chained color-mix() calls as blank/wrong backgrounds; plain oklch(L C H / alpha) is
-  // far more broadly supported. It mirrors the exact L/C/H each token resolves to per
-  // theme (see :root / body[data-theme="light"]) so the requested pct is preserved
-  // precisely instead of being bucketed into a couple of fixed tiers.
-  const MKT_TINT_BASE = {
-    dark:  { up: "0.77 0.15 158", down: "0.71 0.17 25", warn: "0.80 0.15 75", danger: "0.69 0.18 22",
-             ok: "0.77 0.15 158", neutral: "0.65 0.02 250", orange: "0.75 0.17 50", accent: "0.78 0.12 var(--accent-h)" },
-    light: { up: "0.54 0.16 158", down: "0.56 0.19 25", warn: "0.62 0.16 75", danger: "0.56 0.19 25",
-             ok: "0.54 0.16 158", neutral: "0.65 0.02 250", orange: "0.75 0.17 50", accent: "0.55 0.14 var(--accent-h)" },
-  };
+  // far more broadly supported. L/C/H 取自两套主题各自的 --xx-c 通道，切换主题时不用重新渲染。
   const MKT_TINT_TOKEN = {
     "var(--up)": "up", "var(--down)": "down", "var(--warn)": "warn",
     "var(--danger)": "danger", "var(--ok)": "ok", "var(--neutral)": "neutral",
@@ -16866,8 +16861,7 @@ function rsAdjustGrade(grade, rsResult) {
   const mkAlpha = (color, pct) => {
     const key = MKT_TINT_TOKEN[color];
     if (key) {
-      const theme = document.body.dataset.theme === "light" ? "light" : "dark";
-      return `oklch(${MKT_TINT_BASE[theme][key]} / ${pct}%)`;
+      return `oklch(var(--${key}-c) / ${pct}%)`;
     }
     const m = /^oklch\(([\d.]+) ([\d.]+) ([\w().-]+?)(?:\s*\/\s*([\d.]+))?\)$/.exec(color);
     if (m) {
@@ -16876,7 +16870,7 @@ function rsAdjustGrade(grade, rsResult) {
     }
     return `color-mix(in oklch, ${color} ${pct}%, transparent)`;
   };
-  const MKT_DEEP_DOWN = "oklch(0.43 0.10 25)";
+  const MKT_DEEP_DOWN = "var(--deep-down)";
   // Zone thresholds mirror the three-axis model boundaries exactly.
   // VIX/VXN → 轴B risk capacity labels. FGI/RSI → 轴C sentiment labels.
   const MKT_ZONES = {
