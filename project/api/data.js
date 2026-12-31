@@ -156,6 +156,11 @@ const DEMO_BLOB = {
   realOptions: [],
 };
 
+const demoId   = h => `${h?.sym}|${h?.entry}|${+h?.cost}`;
+const DEMO_SETS = ["holdings", "closed", "simHoldings", "simClosed"];
+const DEMO_IDS = new Set(DEMO_SETS.flatMap(k => (DEMO_BLOB[k] || []).map(demoId)));
+const hasDemo  = o => DEMO_SETS.some(k => Array.isArray(o?.[k]) && o[k].some(h => DEMO_IDS.has(demoId(h))));
+
 export default async function handler(req, res) {
   const url   = process.env.KV_REST_API_URL;
   const token = process.env.KV_REST_API_TOKEN;
@@ -341,6 +346,11 @@ export default async function handler(req, res) {
               rev: storedRev, cloudSavedAt: prev.savedAt || null });
           }
         }
+      }
+      // 旧版客户端在演示模式下离开页面会把示例数据推上来：云端原本没有、这次突然带着的，拒收
+      if (hasDemo(body) && !hasDemo(prev)) {
+        await unlock();
+        return res.status(409).json({ stale: true, demo: true, rev: storedRev, cloudSavedAt: prev?.savedAt || null });
       }
       // `_baseRev` 只是请求参数，不入库；入库的是服务端自己递增的 `rev`。
       const toStore = { ...body };

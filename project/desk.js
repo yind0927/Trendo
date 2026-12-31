@@ -1470,8 +1470,82 @@ function rsAdjustGrade(grade, rsResult) {
     return `${seg()}-${seg()}-${seg()}`;
   }
 
+  // ── 演示数据隔离 ──
+  // 旧版进入演示时会把示例数据写进本机存储，离开页面时还会推上云端。现在演示期间整个本地存储
+  // 只读（刷新即回到真实数据）；下面这组函数负责识别并清掉旧版已经留下的示例记录。
+  // 与 api/data.js 的 DEMO_BLOB 对应：代码|入场日|成本
+  const _DEMO_RECS = new Set(["NVDA|2026-04-15|98.5", "MSFT|2026-06-02|388", "META|2026-07-10|520",
+    "AMZN|2026-02-10|178", "AMD|2026-03-01|155", "AAPL|2026-05-20|212", "GOOGL|2026-06-15|175",
+    "TSLA|2026-07-22|248", "NFLX|2026-01-15|620", "COIN|2026-03-10|195"]);
+  const _DEMO_WATCH = new Set(["AAPL", "GOOG", "TSLA", "AVGO", "CRM"]);
+  const _DEMO_SETS = ["holdings", "closed", "simHoldings", "simClosed"];
+  const _isDemoRec = h => !!h && _DEMO_RECS.has(`${h.sym}|${h.entry}|${+h.cost}`);
+  const _hasDemo = o => _DEMO_SETS.some(k => Array.isArray(o?.[k]) && o[k].some(_isDemoRec));
+  const _localSets = () => ({ holdings: HOLDINGS, closed: CLOSED_POSITIONS, simHoldings: SIM_HOLDINGS, simClosed: SIM_CLOSED });
+  let _demoHold = false;   // 云端混进了示例数据、等用户选择怎么恢复：期间不推也不拉
+  function _stripDemoLocal() {
+    Object.values(_localSets()).forEach(a => a.splice(0, a.length, ...a.filter(h => !_isDemoRec(h))));
+    WATCHLIST.splice(0, WATCHLIST.length, ...WATCHLIST.filter(w => !_DEMO_WATCH.has(w.sym)));
+    Object.keys(dailyPnlLog).forEach(k => delete dailyPnlLog[k]);   // 里面可能记进了示例持仓的盈亏
+  }
+  // 用指定内容替换当前记录并成为云端最新版本。rev 必须用**云端现在**的：历史快照自带的是旧 rev，
+  // 带着它推送会被 409，随后的合并又把要丢掉的内容并回来。
+  function _replaceAll(data, cloudRev) {
+    if (data) applyCloudData(data);
+    setRev(cloudRev);
+    saveToStorage();
+  }
+  async function _demoRepair(cloud) {
+    if (_demoHold) return;
+    _demoHold = true;
+    const localOk = !_hasDemo(_localSets()) && HOLDINGS.length + CLOSED_POSITIONS.length + SIM_HOLDINGS.length + SIM_CLOSED.length + REAL_OPTIONS.length > 0;
+    let snap = null;
+    if (cloud) for (let i = 0; i < 5 && !snap; i++) {
+      try {
+        const r = await fetch(`/api/data?key=${encodeURIComponent(syncKey)}&snap=${i}`);
+        const d = r.ok ? (await r.json())?.data : null;
+        if (!d) break;
+        if (!_hasDemo(d)) snap = d;
+      } catch (_) { break; }
+    }
+    const when = iso => { const d = new Date(iso || 0); return isNaN(d) || d.getTime() < 1e12 ? "" :
+      d.toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).replace("/", "-"); };
+    const cnt = o => `持仓 ${o.holdings?.length || 0} · 已平仓 ${o.closed?.length || 0} · 模拟 ${o.simHoldings?.length || 0} · 期权 ${o.realOptions?.length || 0}`;
+    const btn = (id, t, s) => `<button data-fix="${id}"><b>${t}</b><span>${s}</span></button>`;
+    const el = document.createElement("div");
+    el.id = "demo-fix";
+    el.setAttribute("role", "dialog");
+    el.innerHTML = `<b class="df-t">记录里混进了 Demo 示例数据</b>
+      <p>选择要保留的内容，确认前不会改动任何记录。</p>
+      ${localOk ? btn("local", "用这台设备的记录", `${when(localStorage.getItem("trendo_v4_savedAt"))} ${cnt({ ..._localSets(), realOptions: REAL_OPTIONS })}`) : ""}
+      ${snap ? btn("snap", "恢复云端历史记录", `${when(snap.savedAt)} ${cnt(snap)}`) : ""}
+      ${btn("strip", "只删掉示例数据", "保留当前其余的记录")}
+      <button data-fix="later" class="df-later">稍后处理</button>`;
+    document.body.appendChild(el);
+    el.addEventListener("click", e => {
+      const k = e.target.closest("[data-fix]")?.dataset.fix;
+      if (!k) return;
+      el.remove();
+      if (k === "later") return;   // 本次会话保持不同步，下次打开再问
+      _demoHold = false;
+      const rev = cloud ? cloud.rev : localRev();
+      if (k === "local") _replaceAll(null, rev);
+      else {
+        _stripDemoLocal();
+        if (k === "snap") _replaceAll(snap, rev);
+        else {
+          const rest = cloud ? { ...cloud } : { ..._localSets() };
+          _DEMO_SETS.forEach(s => { if (Array.isArray(rest[s])) rest[s] = rest[s].filter(h => !_isDemoRec(h)); });
+          _replaceAll(rest, rev);
+        }
+      }
+      renderTable(); renderOverview(); renderSim();
+      toast("已恢复，示例数据已清除", "ok");
+    });
+  }
+
   async function syncPush() {
-    if (!syncKey || _demoMode || _archView) return;
+    if (!syncKey || _demoMode || _demoHold || _archView || _hasDemo(_localSets())) return;
     // Reuse the exact savedAt written by saveLocalOnly — generating a fresh timestamp
     // here made the cloud copy permanently ~2s "newer" than local, so every
     // visibilitychange pull-if-newer re-applied identical cloud data and blanked the
@@ -1507,6 +1581,7 @@ function rsAdjustGrade(grade, rsResult) {
         noteCloudStamp(cloudAt);   // 本机时钟偏慢时，让之后的推送不再被一直拒
         const cloud = await syncPull(syncKey);
         if (!cloud) { renderSyncStatus("error"); return; }
+        if (_hasDemo(cloud)) { _demoRepair(cloud); return; }
         if (_dirtySinceSync && !_forcingPush) {
           // 有真改动：**不能只是接受云端**（那就把用户刚敲进去的东西丢了），也不能强推
           // 覆盖（那就把另一台的改动丢了）。先把本地独有的记录快照下来，套用云端版本，
@@ -1547,7 +1622,7 @@ function rsAdjustGrade(grade, rsResult) {
   // 立刻把待推送的内容送上云端，不等 2 秒去抖。sendBeacon 在页面关闭/切后台后仍保证送达，
   // 且不需要鉴权头（key 走 URL）。
   function _syncFlush() {
-    if (!syncKey || _archView) return;
+    if (!syncKey || _demoMode || _demoHold || _archView || _hasDemo(_localSets())) return;
     clearTimeout(syncTimer);
     try {
       const blob = new Blob([JSON.stringify(_buildSyncPayload())], { type: "application/json" });
@@ -2008,7 +2083,9 @@ function rsAdjustGrade(grade, rsResult) {
     try { return await _syncOnStartupImpl(); } finally { _syncActive--; }
   }
   async function _syncOnStartupImpl() {
-    if (!syncKey) return;
+    if (_demoMode || _demoHold) return;
+    const _polluted = _hasDemo(_localSets());
+    if (!syncKey) { if (_polluted) _demoRepair(null); return; }
     renderSyncStatus(); // show "connecting"
     // 基准必须在网络往返**之前**取定。这一趟往返期间，启动时的派生写入随时可能把
     // trendo_v4_savedAt 推到「现在」；原来在 await 之后才读，于是一台几天没开的电脑
@@ -2018,6 +2095,22 @@ function rsAdjustGrade(grade, rsResult) {
     const baseAt = _syncBaseAt ?? localStorage.getItem("trendo_v4_savedAt");
     _syncBaseAt  = null;
     const cloudData = await syncPull(syncKey);
+    if (_demoMode || _demoHold) return;   // 往返期间进了演示模式
+
+    if (cloudData && _hasDemo(cloudData)) { _demoRepair(cloudData); return; }
+    if (_polluted) {
+      // 旧版演示把示例数据留在了本机：以云端为准，只并回本机真正没推上去的记录
+      if (!cloudData) { renderSyncStatus("error"); return; }
+      _stripDemoLocal();
+      const mine = isDirty() ? _localOnlySnapshot() : null;
+      clearDirty();
+      applyCloudData(cloudData);
+      if (mine && _mergeLocalOnly(mine)) saveToStorage();
+      lastSyncAt = new Date();
+      renderSyncStatus();
+      toast("已清除 Demo 示例数据，恢复为你的真实记录", "ok");
+      return;
+    }
 
     if (!cloudData) {
       // Cloud empty or unreachable — push local data up
@@ -2170,10 +2263,20 @@ function rsAdjustGrade(grade, rsResult) {
 
   function _showDemoBanner() {
     _demoMode = true;   // 演示数据绝不能被推上用户真实的云端 blob
+    clearTimeout(syncTimer);
+    // 演示期间本地存储只读：真实记录原样留在本机，刷新或退出就回来
+    try { Storage.prototype.setItem = Storage.prototype.removeItem = () => {}; } catch (_) {}
     if (document.getElementById("demo-banner")) return;
     const el = document.createElement("div");
     el.id = "demo-banner";
-    el.innerHTML = `<span class="demo-banner-dot"></span>演示模式 · DEMO &nbsp;示例数据，操作不会保存`;
+    el.innerHTML = `<span class="demo-banner-dot"></span>演示模式 · DEMO &nbsp;<span class="demo-banner-note">示例数据，操作不会保存</span><button type="button">退出演示</button>`;
+    el.querySelector("button").addEventListener("click", () => location.reload());
+    // 演示期间本地存储只读，同步设置改了也存不下来：先退出再说
+    document.getElementById("sync-panel")?.addEventListener("click", e => {
+      if (!e.target.closest("button, input")) return;
+      e.preventDefault(); e.stopPropagation();
+      toast("演示模式下不能修改同步设置，请先退出演示", "warn");
+    }, true);
     document.body.prepend(el);
     document.body.style.paddingTop = (parseInt(getComputedStyle(document.body).paddingTop) || 0) + 32 + "px";
   }
@@ -2188,12 +2291,13 @@ function rsAdjustGrade(grade, rsResult) {
     const _cEpoch = Number(data.simEpoch) || 0;
     _simRel = _cEpoch > simEpoch ? "cloudAhead" : _cEpoch < simEpoch ? "localAhead" : "same";
     if (_cEpoch > simEpoch) simEpoch = _cEpoch;
-    const _simApply = _simRel !== "localAhead";
+    const _simApply = _simRel !== "localAhead" || !!data._demo;
     // Carry this session's live market fields across the array replacement. They came
     // from the current session's API fetch (never from storage — noMarket guarantees
     // the cloud blob has none), so restoring them is safe and keeps 今日盈亏 / tape
     // populated instead of blanking until the next 30s fetch cycle.
     const live = {};
+    [...(data.holdings || []), ...(data.simHoldings || [])].forEach(h => { if (!(h.last > 0) && h.cost > 0) h.last = h.cost; });
     [...HOLDINGS, ...SIM_HOLDINGS].forEach(h => {
       if (h.prevClose > 0) live[h.sym] = { prevClose: h.prevClose, changePct: h.changePct, last: h.last };
     });
@@ -20841,8 +20945,9 @@ function rsAdjustGrade(grade, rsResult) {
           if (r.ok) data = (await r.json())?.data || null;
         } catch (_) {}
         if (!data) { b.textContent = "失败"; b.disabled = false; return; }
-        applyCloudData(data);
-        saveToStorage();          // 推高 savedAt，让这份恢复的内容成为云端最新版本
+        const cur = await syncPull(syncKey);
+        if (!cur) { b.textContent = "失败"; b.disabled = false; return; }
+        _replaceAll(data, cur.rev);   // 以云端当前 rev 为基准推送，否则会被 409 再合并回去
         document.getElementById("sync-panel")?.classList.remove("open");
         toast("已恢复该历史记录，并同步到云端", "ok");
       }));
@@ -20921,7 +21026,8 @@ function rsAdjustGrade(grade, rsResult) {
       btn.textContent = "加载中…"; btn.disabled = true;
       const data = await syncPull(DEMO_KEY);
       if (data) {
-        // Session-only: don't overwrite the user's real syncKey in localStorage
+        // 还没推上去的真实改动先送出去；演示期间不写本机、不推云端
+        if (isDirty()) await syncPush();
         applyCloudData(data);
         document.getElementById("sync-panel")?.classList.remove("open");
         renderTable(); renderSimTable(); renderOverview(); renderSimOverview();
@@ -20938,7 +21044,7 @@ function rsAdjustGrade(grade, rsResult) {
     const track = document.getElementById("tape-track");
     if (!track) return;
     if (!HOLDINGS.length) return;
-    const items = HOLDINGS.slice(0, 20).map(h => {
+    const items = HOLDINGS.slice(0, 20).filter(h => h.last > 0).map(h => {
       const p = h.last >= 1000
         ? h.last.toLocaleString("en-US", { maximumFractionDigits: 0 })
         : h.last.toFixed(2);
@@ -21054,6 +21160,8 @@ function rsAdjustGrade(grade, rsResult) {
   // the price, so after a reload they'd show whatever was persisted — e.g. a protection level
   // computed under an older rule or before a cost edit on another device. Recompute once, in
   // memory only: saving here would bump savedAt and let stale local data beat a newer cloud copy.
+  // 缺现价的记录先用成本顶上：此前一条没有 last 的持仓会让行情条报错，整个启动流程随之中断
+  [...HOLDINGS, ...SIM_HOLDINGS].forEach(h => { if (!(h.last > 0) && h.cost > 0) h.last = h.cost; });
   HOLDINGS.forEach(h => { if (h.last > 0) recomputeHolding(h, totalNotional); });
   SIM_HOLDINGS.forEach(h => { if (h.last > 0) recomputeHolding(h, simNotional); });
 
@@ -21138,7 +21246,7 @@ function rsAdjustGrade(grade, rsResult) {
   // On startup: fetch cloud, compare timestamps, pull if cloud is newer else push.
   // This ensures cross-device changes (e.g. desktop → mobile) propagate automatically.
   if (syncKey) { _syncInflight = syncOnStartup(); _syncInflight.finally(() => { _syncSettled = true; backfillAnalysisFullData(); }); }
-  else { _syncSettled = true; backfillAnalysisFullData(); }
+  else { _syncSettled = true; syncOnStartup(); backfillAnalysisFullData(); }
   // Re-pull when the tab regains focus: the background order worker
   // (api/order-check.js) may have filled sim pending orders while this tab was
   // throttled/asleep. Pull-if-newer prevents a stale local push from
