@@ -14,11 +14,12 @@
       if (a >= 1000) return s + "$" + (a / 1000).toFixed(a >= 1e5 ? 0 : 1) + "k";
       return s + "$" + a.toFixed(0); },
     num: v => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    pct: v => (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(2) + "%",
+    // 0 就是 0：不带正号、不着色，否则空仓时满屏绿色的「+$0」读起来像赚了钱
+    pct: v => { const s = Math.abs(v * 100).toFixed(2); return (+s === 0 ? "" : v > 0 ? "+" : "−") + s + "%"; },
     pctRaw: v => v.toFixed(1) + "%",
     rMult: v => v == null ? "—" : (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2) + "R",
-    sign: v => v >= 0 ? "up" : "down",
-    signed: v => (v >= 0 ? "+" : "−") + "$" + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 }),
+    sign: v => !v ? "" : v > 0 ? "up" : "down",
+    signed: v => (Math.round(v) === 0 ? "" : v > 0 ? "+" : "−") + "$" + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 }),
     // "YYYY-MM-DD" 交给 new Date() 会按 **UTC** 解析，再用本地时区格式化时，美洲负时区
     // 会整体回退一天（v584 在财报日历上踩的是同一个坑）——即入场 09-20 的仓位一直显示
     // 成 "Sep 19"。按本地自然日逐字段解析，跟 parseLocalDate 同一套口径。
@@ -38,13 +39,14 @@
   // 需要点确定的模态去打断填表的人。
   const TOAST_MS = { error: 4200, warn: 3600, ok: 2600, info: 3000 };
   let _toastHost = null;
-  function toast(msg, kind = "info") {
+  // act = { label, fn }：可选的一个动作（目前只有平仓后的「撤回」），带动作时停留久一点
+  function toast(msg, kind = "info", act = null) {
     if (!msg) return;
     // 连点提交会把同一句话叠成一摞。去重按「屏幕上是否已经有这句话」判定，不按时间窗——
     // 时间窗要挑一个阈值，而点击间隔本来就不确定；按状态判定既确定，也正好是本意：
     // 同一句提示不该同时出现两遍。命中就让已有那条重新计时。
     const top = _toastHost && _toastHost.firstElementChild;
-    if (top && !top._gone && top.querySelector(".toast-msg").textContent === msg) {
+    if (!act && top && !top._gone && top.querySelector(".toast-msg").textContent === msg) {
       clearTimeout(top._t);
       top._t = setTimeout(() => _toastGo(top), TOAST_MS[kind] || 3000);
       return;
@@ -60,11 +62,17 @@
     el.innerHTML = `<i class="toast-dot"></i><span class="toast-msg"></span>`;
     el.querySelector(".toast-msg").textContent = msg;   // 文案可能来自用户输入的代号
     el.addEventListener("click", () => _toastGo(el));
+    if (act) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "toast-act"; b.textContent = act.label;
+      b.addEventListener("click", e => { e.stopPropagation(); _toastGo(el); act.fn(); });
+      el.appendChild(b);
+    }
     _toastHost.prepend(el);
     // 最多同时留 4 条，再多就把最旧的挤掉
     while (_toastHost.children.length > 4) _toastGo(_toastHost.lastElementChild, true);
     requestAnimationFrame(() => el.classList.add("in"));
-    el._t = setTimeout(() => _toastGo(el), TOAST_MS[kind] || 3000);
+    el._t = setTimeout(() => _toastGo(el), act ? 7000 : TOAST_MS[kind] || 3000);
   }
   function _toastGo(el, now) {
     if (!el || el._gone) return;
@@ -167,7 +175,7 @@
           <div class="label" style="justify-content:space-between"><span><span class="lb-en">NAV<i> · </i></span>总资产</span><button class="nav-edit-btn" title="编辑基准总额"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button></div>
         </div>
         <div class="value">$${portfolioValue.toLocaleString("en-US", { maximumFractionDigits: 0 })}</div>
-        <div class="sub"><span class="muted">基准 $${totalNotional.toLocaleString("en-US",{maximumFractionDigits:0})} <span class="${pnlSign}" style="font-size:10.5px">${fmt.signed(totalPnlDollar)} 浮</span>${realizedPnl !== 0 ? ` <span class="${fmt.sign(realizedPnl)}" style="font-size:10.5px">${fmt.signed(realizedPnl)} 已</span>` : ""}</span></div>
+        <div class="sub"><span class="muted">基准 $${totalNotional.toLocaleString("en-US",{maximumFractionDigits:0})} ${HOLDINGS.length ? `<span class="${pnlSign}" style="font-size:10.5px">${fmt.signed(totalPnlDollar)} 浮</span>` : ""}${realizedPnl !== 0 ? ` <span class="${fmt.sign(realizedPnl)}" style="font-size:10.5px">${fmt.signed(realizedPnl)} 已</span>` : ""}</span></div>
       </div>
       ${card({
         label: '<span class="lb-en">DAY P&L<i> · </i></span>今日盈亏', info: false,
@@ -3107,7 +3115,7 @@ function rsAdjustGrade(grade, rsResult) {
 
       // body
       const cols = _visCols;
-      const colSpan = cols.length + 1; // +1 for actions column
+      const colSpan = cols.length + (isPhone() ? 0 : 1);   // 手机端没有操作列
       const makeHoldingRow = (h, i) => {
         const isSel = tradeKey(h) === tradeKey({ sym: selectedSym, entry: selectedEntry, cost: selectedCost }) ? "selected" : "";
         const cells = cols.map(c => renderCell(h, c.id)).join("");
@@ -3144,7 +3152,9 @@ function rsAdjustGrade(grade, rsResult) {
         $("#tbody").innerHTML = rows.map((h, i) => makeHoldingRow(h, i)).join("");
       }
 
-      $$("#tbody tr").forEach(tr => {
+      if (!rows.length) $("#tbody").innerHTML = emptyRowHTML(colSpan, false);
+
+      $$("#tbody tr[data-idx]").forEach(tr => {
         tr.addEventListener("click", e => {
           if (e.target.closest(".close-pos-btn, .delete-btn, .restore-btn")) return;
           openDrawer(rows[parseInt(tr.dataset.idx)]);
@@ -3304,10 +3314,24 @@ function rsAdjustGrade(grade, rsResult) {
     }).join("");
   }
 
+  // 列表空着时说清楚是「还没有」还是「被筛掉了」，并给出对应的下一步
+  function emptyListHTML(isSim) {
+    const closed = (isSim ? simActiveTab : activeTab) === "closed";
+    const any = closed ? (isSim ? SIM_CLOSED : CLOSED_POSITIONS).length : (isSim ? SIM_HOLDINGS : HOLDINGS).length;
+    if (any) return `<div class="hc-empty">没有符合筛选条件的${closed ? "记录" : "持仓"}</div>`;
+    if (closed) return `<div class="hc-empty">还没有已平仓记录</div>`;
+    return `<div class="hc-empty">还没有持仓${isSim && _archView ? "" : `<button type="button" class="btn hc-empty-btn" data-empty-open="${isSim ? "sim" : "desk"}">开仓</button>`}</div>`;
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-empty-open]");
+    if (b) $(b.dataset.emptyOpen === "sim" ? "#sim-new-pos-btn" : "#new-pos-btn")?.click();
+  });
+  const emptyRowHTML = (span, isSim) => `<tr class="empty-row"><td colspan="${span}">${emptyListHTML(isSim)}</td></tr>`;
+
   function renderHoldingsCards(rows) {
     const el = document.getElementById("holdings-cards");
     if (!el) return;
-    if (!rows.length) { el.innerHTML = `<div class="hc-empty">暂无持仓</div>`; return; }
+    if (!rows.length) { el.innerHTML = emptyListHTML(false); return; }
     const cardOf = h => holdingCard(h, { selected: tradeKey(h) === tradeKey({ sym: selectedSym, entry: selectedEntry, cost: selectedCost }) });
     if (activeTab === "open") {
       el.innerHTML = dateGroupedCardsHTML(rows, h => h.entry, cardOf);
@@ -3337,7 +3361,7 @@ function rsAdjustGrade(grade, rsResult) {
   function renderSimHoldingsCards(rows) {
     const el = document.getElementById("sim-holdings-cards");
     if (!el) return;
-    if (!rows.length) { el.innerHTML = '<div class="hc-empty">暂无持仓</div>'; return; }
+    if (!rows.length) { el.innerHTML = emptyListHTML(true); return; }
     const prevTab = activeTab;
     activeTab = simActiveTab;
     const cardOf = h => holdingCard(h, { sim: true, selected: tradeKey(h) === tradeKey({ sym: simSelectedSym, entry: simSelectedEntry, cost: simSelectedCost }) });
@@ -4526,7 +4550,7 @@ function rsAdjustGrade(grade, rsResult) {
 
     if (!entries.length) {
       el.innerHTML = staleNote || `<div class="events-empty">${[...HOLDINGS, ...SIM_HOLDINGS].some(h => h.kind !== "etf" && h.kind !== "crypto")
-        ? "持仓中暂无已知财报日期" : "持仓里没有个股（ETF 与加密货币没有财报）"}</div>`;
+        ? "持仓中暂无已知财报日期" : !(HOLDINGS.length + SIM_HOLDINGS.length) ? "暂无持仓" : "持仓里没有个股（ETF 与加密货币没有财报）"}</div>`;
       wire();
       return;
     }
@@ -5443,6 +5467,7 @@ function rsAdjustGrade(grade, rsResult) {
           createdAt: new Date().toISOString()
         });
         saveToStorage(); renderSimPending();
+        toast(`${pendingCloseSym} 平仓${orderType === "limit" ? "限价单" : "市价单"}已挂出`, "ok");
         pendingCloseSym = null;
         closeModal("close-pos-modal");
         return;
@@ -5455,6 +5480,7 @@ function rsAdjustGrade(grade, rsResult) {
       closePosition(pendingCloseSym, val, dateVal, closeQty);
       pendingCloseSym = null;
       closeModal("close-pos-modal");
+      closedToast(pos, closeQty, val, pendingCloseCtx === "sim");
     });
 
     // expose reset fn for use when opening modal
@@ -5467,6 +5493,30 @@ function rsAdjustGrade(grade, rsResult) {
       }
       updateCloseOrderUI();
     };
+  }
+
+  // 手动平仓后的提示。整笔平掉、且此前没减过仓的可以直接撤回；减过仓的不给——
+  // 撤回会把之前的减仓记录也一起还原，那不是「撤销刚才这一步」。
+  function closedToast(pos, qty, px, isSim) {
+    const closed = isSim ? SIM_CLOSED : CLOSED_POSITIONS;
+    const full = closed.includes(pos);
+    const pnl = full ? pos.pnlFinal : Math.round((px - pos.cost) * qty);
+    const single = full && closed.filter(r => tradeIdOf(r) === tradeIdOf(pos)).length === 1;
+    toast(`${pos.sym} ${full ? "已平仓" : `已减仓 ${qty} 股`} · ${fmt.signed(pnl)}`, "ok", single && {
+      label: "撤回",
+      fn: () => {
+        if (_archView || !closed.includes(pos)) return;
+        const last = pos.last, size = pos.size;
+        (isSim ? simRestoreClosedPosition : restoreClosedPosition)(pos.sym, pos.entry, pos.cost);
+        const back = (isSim ? SIM_HOLDINGS : HOLDINGS).find(h => h.sym === pos.sym);
+        if (!back) return;
+        back.last = last; back.size = size;      // 通用的「撤回」把现价退成成本价，这里刚平的，原价还在手上
+        recomputeHolding(back, isSim ? simNotional : totalNotional);
+        saveToStorage();
+        if (isSim) { renderSimOverview(); renderSimTable(); renderSimMonthly(); }
+        else { renderTable(); renderOverview(); renderDeskMonthly(); }
+      },
+    });
   }
 
   // closePosition — full or partial close (real or sim based on ctx)
@@ -9888,7 +9938,7 @@ function rsAdjustGrade(grade, rsResult) {
     }
 
     const cell = (label, val, cls = "", sub = "") => `<div class="opts-stat">
-      <div class="opts-stat-label">${label}</div>
+      <div class="opts-stat-label">${label.includes(" · ") ? label.replace(/^(.*?) · (.*)$/, '<span class="os"><span class="os-en">$1</span><i style="font-style:normal"> · </i><span>$2</span></span>') : label}</div>
       <div class="opts-stat-val ${cls}">${val}</div>
       ${sub ? `<div class="opts-stat-sub">${sub}</div>` : ""}
     </div>`;
@@ -9945,11 +9995,11 @@ function rsAdjustGrade(grade, rsResult) {
           <div class="opts-ws-grid opts-ws-grid-6">
             ${cell("Total P&L · 综合总收益", (grandTotal >= 0 ? "+" : "−") + fmt.usd(Math.abs(grandTotal)), grandCls,
               `已实现 ${(realizedTotal >= 0 ? "+" : "−") + fmt.usd(Math.abs(realizedTotal))} · 浮动 ${openPnlKnown ? (openPnlTotal >= 0 ? "+" : "−") + fmt.usd(Math.abs(openPnlTotal)) : "—"}`)}
-            ${cell("Open P&L · 持仓浮盈亏", openPnlKnown ? (openPnlTotal >= 0 ? "+" : "−") + fmt.usd(Math.abs(openPnlTotal)) : "—", openPnlCls, `Options ${floatStr} · 正股 ${eqStr}`)}
+            ${cell("Open P&L · 持仓浮盈亏", openPnlKnown ? (openPnlTotal >= 0 ? "+" : "−") + fmt.usd(Math.abs(openPnlTotal)) : "—", openPnlCls, `期权 ${floatStr} · 正股 ${eqStr}`)}
             ${cell("Average Delta · 平均 Delta", avgDelta != null ? avgDelta.toFixed(2) : "—", "", "已完成交易，按张数加权")}
           </div>
           <div class="opts-ws-grid opts-ws-grid-6">
-            ${cell("Win Rate · 胜率", winRate, winTotal > 0 && wins / winTotal >= 0.6 ? "up" : "down", `${wins} 胜 / 共 ${winTotal} 笔`)}
+            ${cell("Win Rate · 胜率", winRate, !winTotal ? "" : wins / winTotal >= 0.6 ? "up" : "down", `${wins} 胜 / 共 ${winTotal} 笔`)}
             ${cell("Premium Captured · 权利金保留率", captureRate != null ? captureRate.toFixed(1) + "%" : "—", captureRate != null && captureRate >= 75 ? "up" : "", `已完成权利金 ${fmt.usd(settledGross)}`)}
             ${cell("Capital at Risk · 占用资金", fmt.usd(totalOccupied), "", openTotalQty ? `未平仓${openTotalQty}张` : "")}
           </div>
@@ -12394,7 +12444,7 @@ function rsAdjustGrade(grade, rsResult) {
   // 一个看全部历史已实现表现，一个看本月新开且还在场上的仓位。
   function renderSimAnalytics() {
     const overviewLbl = $("#sim-analytics-label");
-    if (overviewLbl) overviewLbl.style.display = (SIM_HOLDINGS.length > 0 || SIM_CLOSED.length > 0) ? "" : "none";
+    if (overviewLbl) overviewLbl.style.display = "";
     renderMonthlyBacktest({
       labelSel: "#sim-review-label", sectionSel: "#sim-analytics-section",
       mode: "closed", sourceArr: SIM_CLOSED, otherArr: SIM_HOLDINGS,
@@ -12534,12 +12584,12 @@ function rsAdjustGrade(grade, rsResult) {
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
           </button>
         </div>
-        <div class="sim-card-value ${pnl + realizedPnl >= 0 ? 'up' : 'down'}">${fmt.usd(Math.round(nav))}</div>
+        <div class="sim-card-value ${fmt.sign(pnl + realizedPnl) || "neu"}">${fmt.usd(Math.round(nav))}</div>
         <div class="sim-card-sub">基准 ${fmt.usd(simNotional)}${pnl !== 0 ? ` <span class="${fmt.sign(pnl)}" style="font-size:10px;white-space:nowrap">${fmt.signed(Math.round(pnl))} 浮</span>` : ""}${realizedPnl !== 0 ? ` <span class="${fmt.sign(realizedPnl)}" style="font-size:10px;white-space:nowrap">${fmt.signed(Math.round(realizedPnl))} 已</span>` : ""}</div>
       </div>
       <div class="sim-card">
         <div class="sim-card-label">模拟浮盈亏</div>
-        <div class="sim-card-value ${navSign}">${fmt.signed(Math.round(pnl))}</div>
+        <div class="sim-card-value ${navSign || "neu"}">${fmt.signed(Math.round(pnl))}</div>
         <div class="sim-card-sub">${floatSub}</div>
       </div>
       <div class="sim-card">
@@ -12669,7 +12719,7 @@ function rsAdjustGrade(grade, rsResult) {
 
     // Body
     const cols = _simVisCols;
-    const colSpan = cols.length + 1;
+    const colSpan = cols.length + (isPhone() ? 0 : 1);   // 手机端没有操作列
 
     const makeRow = (h, idx) => {
       const isSel = tradeKey(h) === tradeKey({ sym: simSelectedSym, entry: simSelectedEntry, cost: simSelectedCost }) ? "selected" : "";
@@ -12712,6 +12762,8 @@ function rsAdjustGrade(grade, rsResult) {
       tbody.innerHTML = rows.map((h, i) => makeRow(h, i)).join("");
       activeTab = prevTab;
     }
+
+    if (!rows.length) tbody.innerHTML = emptyRowHTML(colSpan, true);
 
     $$("tr[data-idx]", tbody).forEach(tr => {
       tr.addEventListener("click", e => {
@@ -13483,29 +13535,31 @@ function rsAdjustGrade(grade, rsResult) {
     if (points.length < 2) return "";
     const W = 560;
     const minV = Math.min(...points), maxV = Math.max(...points);
-    const rng = maxV - minV || 1;
-    const lo = minV - rng * 0.05, hi = maxV + rng * 0.05;
+    // 完全走平时没有区间可量：线放正中、只标一个刻度（此前刻度会算到图外、盖住别的卡片）
+    const flat = maxV - minV < 1e-6, ticks = flat ? [0] : [0.75, 0.5, 0.25];
+    const rng = flat ? 1 : maxV - minV;
+    const lo = minV - (flat ? 1 : rng * 0.05), hi = maxV + (flat ? 1 : rng * 0.05);
     const range = hi - lo;
     const sx = i => ((i / (points.length - 1)) * (W - 16) + 8);
     const sy = v => (h - 6) - ((v - lo) / range) * (h - 14);
     const pathD = points.map((v, i) => `${i ? "L" : "M"}${sx(i).toFixed(1)} ${sy(v).toFixed(1)}`).join(" ");
     const areaD = `${pathD} L${sx(points.length - 1).toFixed(1)} ${(h - 2).toFixed(1)} L${sx(0).toFixed(1)} ${(h - 2).toFixed(1)} Z`;
     const lastUp = points[points.length - 1] >= points[0];
-    const col = lastUp ? "var(--up)" : "var(--down)";
+    const col = flat ? "var(--fg-3)" : lastUp ? "var(--up)" : "var(--down)";
     const gid = "pcg" + (Math.random() * 1e6 | 0);
 
     // Grid lines only (no SVG text — labels rendered as HTML to avoid stretch)
-    const gridLines = [0.25, 0.5, 0.75].map(t => {
+    const gridLines = ticks.map(t => {
       const gy = sy(minV + rng * t).toFixed(1);
       return `<line x1="8" y1="${gy}" x2="${W - 8}" y2="${gy}" stroke="var(--line)" stroke-width="0.5" stroke-dasharray="4,5" opacity="0.8"/>`;
     }).join("");
 
     // Y-axis labels as absolute-positioned HTML (avoids SVG text stretch)
-    const yLabelHTML = [0.75, 0.5, 0.25].map(t => {
+    const yLabelHTML = ticks.map(t => {
       const v    = minV + rng * t;
       const topP = (sy(v) / h * 100).toFixed(1);
       // 小数位按刻度间距定：区间窄时三条线都写成「$125k」等于没有刻度
-      const step = rng * 0.25;
+      const step = flat ? 1000 : rng * 0.25;
       const lbl  = Math.abs(v) >= 1000 ? `$${(v/1000).toFixed(step >= 1000 ? 0 : step >= 100 ? 1 : 2)}k`
                  : `$${Math.round(v)}`;
       return `<span style="position:absolute;left:3px;top:${topP}%;transform:translateY(-50%);font-size:10px;color:var(--fg-3);font-family:var(--f-mono);line-height:1;pointer-events:none;z-index:1;background:color-mix(in oklch,var(--bg-1) 78%,transparent);padding:1px 3px;border-radius:3px">${lbl}</span>`;
@@ -13552,8 +13606,10 @@ function rsAdjustGrade(grade, rsResult) {
 
     const W = 560;
     const minV = Math.min(...points), maxV = Math.max(...points);
-    const rng = maxV - minV || 1;
-    const lo = minV - rng * 0.05, hi = maxV + rng * 0.05;
+    // 完全走平时没有区间可量：线放正中、只标一个刻度（此前刻度会算到图外、盖住别的卡片）
+    const flat = maxV - minV < 1e-6, ticks = flat ? [0] : [0.75, 0.5, 0.25];
+    const rng = flat ? 1 : maxV - minV;
+    const lo = minV - (flat ? 1 : rng * 0.05), hi = maxV + (flat ? 1 : rng * 0.05);
     const range = hi - lo;
     const h = svg.viewBox.baseVal.height;
     const sx = i => ((i / (points.length - 1)) * (W - 16) + 8);
@@ -13734,7 +13790,7 @@ function rsAdjustGrade(grade, rsResult) {
         </div>
         <div class="sim-a-stats cols-3" style="margin-bottom:0">
           ${simTile("总投入金额", realCostBasis > 0 ? "$" + Math.round(realCostBasis).toLocaleString("en-US") : "—", "", "成本×数量合计")}
-          ${simTile("资金利用率", realUtilPct !== null ? realUtilPct.toFixed(0) + "%" : "—", realUtilPct !== null ? (realUtilPct > 90 ? "down" : realUtilPct > 60 ? "warn" : "up") : "", realUtilPct !== null ? `组合基准 $${Math.round(totalNotional / 1000)}k` : "")}
+          ${simTile("资金利用率", realUtilPct !== null ? realUtilPct.toFixed(0) + "%" : "—", realUtilPct !== null ? (realUtilPct > 90 ? "down" : realUtilPct > 60 ? "warn" : realUtilPct > 0 ? "up" : "") : "", realUtilPct !== null ? `组合基准 $${Math.round(totalNotional / 1000)}k` : "")}
           ${simTile("已平仓笔数", total, "", total ? "合并分批出场后" : "暂无数据")}
           ${simTile("盈利数量", wins.length, wins.length ? "up" : "")}
           ${simTile("亏损数量", losses.length, losses.length ? "down" : "")}
@@ -13753,7 +13809,7 @@ function rsAdjustGrade(grade, rsResult) {
           ${rheroStat("平均持仓",
             avgHold !== null ? avgHold + " 天" : "—", "",
             avgWinDays !== null || avgLossDays !== null
-              ? `盈利单 ${avgWinDays ?? "—"} 天 · 亏损单 ${avgLossDays ?? "—"} 天` : "")}
+              ? `盈利 ${avgWinDays ?? "—"} 天 · 亏损 ${avgLossDays ?? "—"} 天` : "")}
         </div>
 
         <div class="simb-subtitle">
@@ -13763,8 +13819,8 @@ function rsAdjustGrade(grade, rsResult) {
         <div class="sim-a-stats" style="margin-bottom:0">
           ${simTile("总盈利", grossWin > 0 ? fmt.signed(Math.round(grossWin)) : "—", grossWin > 0 ? "up" : "")}
           ${simTile("总亏损", grossLoss > 0 ? "−$" + Math.round(grossLoss).toLocaleString("en-US") : "—", grossLoss > 0 ? "down" : "")}
-          ${simTile("平均盈利收益率", avgWinPct !== null ? "+" + avgWinPct + "%" : "—", "up")}
-          ${simTile("平均亏损收益率", avgLossPct !== null ? "−" + avgLossPct + "%" : "—", "down")}
+          ${simTile("平均盈利收益率", avgWinPct !== null ? "+" + avgWinPct + "%" : "—", avgWinPct !== null ? "up" : "")}
+          ${simTile("平均亏损收益率", avgLossPct !== null ? "−" + avgLossPct + "%" : "—", avgLossPct !== null ? "down" : "")}
         </div>
 
         ${realBest && realWorst ? `
@@ -15194,7 +15250,7 @@ function rsAdjustGrade(grade, rsResult) {
     const _wlVisible = WATCHLIST.map((item, idx) => ({ item, idx }))
       .filter(({ item }) => !_wlGradeFilter || _wlEffectiveGrade(item) === _wlGradeFilter);
     content.innerHTML = WATCHLIST.length === 0
-      ? `<div style="text-align:center;padding:48px;color:var(--fg-3);font-size:13px">暂无列表记录</div>`
+      ? `<div style="text-align:center;padding:48px;color:var(--fg-3);font-size:13px">还没有自选，点「手动添加」加入</div>`
       : _wlGS + (_wlVisible.length === 0
           ? `<div style="text-align:center;padding:32px;color:var(--fg-3);font-size:12px">无 ${_wlGradeFilter} 评级股票</div>`
           : _wlVisible.map(({ item, idx }) => watchlistCardHTML(item, idx, _readLocalAnalysis(item.sym))).join(""));
@@ -21008,7 +21064,8 @@ function rsAdjustGrade(grade, rsResult) {
   function renderTape() {
     const track = document.getElementById("tape-track");
     if (!track) return;
-    if (!HOLDINGS.length) return;
+    track.closest(".tape")?.classList.toggle("is-empty", !HOLDINGS.length);
+    if (!HOLDINGS.length) { track.innerHTML = ""; return; }
     const items = HOLDINGS.slice(0, 20).filter(h => h.last > 0).map(h => {
       const p = h.last >= 1000
         ? h.last.toLocaleString("en-US", { maximumFractionDigits: 0 })

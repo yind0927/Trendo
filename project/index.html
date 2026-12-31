@@ -4295,6 +4295,13 @@
     #new-pos-btn .pos-label { display: none; }
     #new-pos-btn { padding: 7px 9px; }
     .top-actions { gap: 5px; flex-shrink: 0; }
+    /* 平板竖屏放不下 导航 + 搜索 + 两个按钮：搜索让位，同步与设置必须点得到 */
+    @media (max-width: 960px) {
+      .topbar .search, .wordmark .sub { display: none; }
+    }
+    #overview .ov-card .sub > .m-hide { display: none; }   /* 盈均/亏均 在这个宽度会被切掉 */
+    #sim-view .panel-head { flex-wrap: wrap; gap: 12px 10px; }
+    #sim-view .panel-head .filters { flex: 1 1 100%; margin-left: 0 !important; flex-wrap: wrap; }
     main { padding: 16px 32px 40px; }
     .panel-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
     .overview { grid-template-columns: repeat(3, 1fr) !important; }
@@ -6049,6 +6056,19 @@
   body[data-theme="light"] #auth-gate::before { background-image: radial-gradient(circle, var(--line-strong) 1px, transparent 1px); }
   body[data-theme="light"] .ag-glow { display: none; }
   body[data-theme="light"] .ag-glass { background: var(--bg-1); border-color: var(--line-strong); box-shadow: none; }
+
+  /* ============ 空状态 / 提示动作（v965） ============ */
+  .filter-chip { white-space: nowrap; }
+  .tape.is-empty { display: none !important; }
+  .hc-empty-btn { display: flex; margin: 14px auto 0; }
+  table tr.empty-row, table tr.empty-row:hover, table tr.empty-row > td { background: none !important; box-shadow: none !important; cursor: default; position: static !important; }
+  .toast-act { all: unset; box-sizing: border-box; cursor: pointer; flex-shrink: 0; align-self: center; margin: -8px -8px -8px 4px; padding: 8px; font-weight: 600; color: var(--accent); }
+  .toast-act:focus-visible { outline: 2px solid var(--accent) !important; border-radius: 6px; }
+  @media (max-width: 640px) {
+    .opts-stat-label .os { display: flex; flex-direction: column-reverse; gap: 2px; }
+    .opts-stat-label .os i { display: none; }
+    .opts-stat-label .os-en { font-size: 9px; opacity: .75; white-space: nowrap; }
+  }
 </style>
 <script>try{if(localStorage.getItem("trendo_auth_v1")==="1")document.documentElement.classList.add("authed")}catch(e){}</script>
 </head>
@@ -6480,7 +6500,7 @@
     <div class="wl-analyze-wrap">
       <form id="wl-analyze-form" class="wl-analyze-form" autocomplete="off">
         <input id="wl-analyze-sym" class="wl-analyze-input" data-upper
-               placeholder="输入股票代码进行 AI 分析… e.g. AAPL"
+               placeholder="输入股票代码，如 AAPL"
                autocapitalize="characters" spellcheck="false" maxlength="10" />
         <button type="submit" class="wl-analyze-btn" id="wl-analyze-btn">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -7257,8 +7277,8 @@
   </div>
 </div>
 
-<script src="data.js?v=964"></script>
-<script src="desk.js?v=964"></script>
+<script src="data.js?v=965"></script>
+<script src="desk.js?v=965"></script>
 <script>
 if ("serviceWorker" in navigator) {
   // Auto-reload when a new SW activates (skipWaiting in install + claim in activate
