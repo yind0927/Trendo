@@ -918,7 +918,7 @@ function rsAdjustGrade(grade, rsResult) {
             <div class="dsc-hist-section">
               <div class="dsc-hist-hd">
                 <span class="dsc-hist-title">评级追踪 · Rating History</span>
-                <button type="button" id="drawer-hist-record" class="dsc-hist-record-btn">📌 记录本周评级</button>
+                <button type="button" id="drawer-hist-record" class="dsc-hist-record-btn">记录本周评级</button>
               </div>
               <div id="drawer-hist-wrap">${bxHistoryBodyHTML(h)}</div>
             </div>
@@ -4170,7 +4170,7 @@ function rsAdjustGrade(grade, rsResult) {
         <div class="pp-card-atr">
           <span class="pp-atr-label">入场 ATR<span class="edit-hint">点击编辑</span></span>
           <input type="number" inputmode="decimal" id="drawer-pp-atr" class="pp-atr-input" step="0.01" min="0"
-            value="${hasATR ? h.entryATR : ""}" placeholder="填写 ATR 值，如 2.50"/>
+            value="${hasATR ? +(+h.entryATR).toFixed(4) : ""}" placeholder="填写 ATR 值，如 2.50"/>
         </div>
         <div class="pp-card-body">
           ${hasATR ? metricsHTML : `<div class="pp-hint">填写 ATR 后自动计算激活阈值与保护价</div>`}
@@ -16698,8 +16698,8 @@ function rsAdjustGrade(grade, rsResult) {
       </div>` : ""}
 
       <div class="sa-actions">
-        <button class="btn primary" id="sa-btn-add" style="font-size:12px;padding:7px 14px">⭐ 加入自选</button>
-        <button class="btn" id="sa-btn-pos" style="font-size:12px;padding:7px 14px">📈 开仓</button>
+        <button class="btn primary" id="sa-btn-add" style="font-size:12px;padding:7px 14px">加入自选</button>
+        <button class="btn" id="sa-btn-pos" style="font-size:12px;padding:7px 14px">开仓</button>
         <button class="btn" id="sa-btn-re" style="font-size:12px;padding:7px 14px;color:var(--fg-3)">↻ 重新分析</button>
         ${ageStr ? `<span class="sa-age">${ageStr}更新</span>` : ""}
       </div>
@@ -16736,7 +16736,7 @@ function rsAdjustGrade(grade, rsResult) {
       });
       saveToStorage(); renderWatchlist();
       $("#sa-btn-add", panel).textContent = "✓ 已加入自选";
-      setTimeout(() => { const b = $("#sa-btn-add", panel); if (b) b.innerHTML = "⭐ 加入自选"; }, 2000);
+      setTimeout(() => { const b = $("#sa-btn-add", panel); if (b) b.innerHTML = "加入自选"; }, 2000);
     });
 
     // Open position
@@ -19974,7 +19974,12 @@ function rsAdjustGrade(grade, rsResult) {
   const HOLDINGS_BRIEF_LS = "trendo_brief_v1_holdings";
   function _briefSummaryHTML(summary) {
     return summary.split(/\n+/).filter(l => l.trim())
-      .map(l => `<div class="brief-line">${l.replace(/【(.+?)】/g, '<span class="brief-section-title">【$1】</span> ')}</div>`)
+      .map(l => {
+        const t = l.trim().replace(/^#{1,6}\s+/, ""), li = /^[-•*]\s+/.test(t);
+        const html = t.replace(/^[-•*]\s+/, "").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+          .replace(/【(.+?)】/g, '<span class="brief-section-title">【$1】</span> ');
+        return `<div class="brief-line${li ? " li" : ""}">${html}</div>`;
+      })
       .join("");
   }
 
@@ -20206,7 +20211,7 @@ function rsAdjustGrade(grade, rsResult) {
     if (!c) return `<td class="dd-na">—</td>`;
     const clr = c.median >= 0 ? "var(--up)" : "var(--down)";
     return `<td><span class="dd-med" style="color:${clr}">${c.median >= 0 ? "+" : ""}${c.median}%</span>` +
-      `<span class="dd-win">胜率 ${c.win}%</span></td>`;
+      `<span class="dd-win"><i>胜率 </i>${c.win}%</span></td>`;
   }
 
   function _ddBenchTable(benchName, stats, matchedTierId, isMatchBench) {
@@ -20260,14 +20265,18 @@ function rsAdjustGrade(grade, rsResult) {
 
   function _mkMonthlyHTML(monthly) {
     if (!monthly || (!monthly.VOO && !monthly.QQQ)) return "";
-    const row = (name, arr) => arr
-      ? `<tr><td class="mo-sym">${name}</td>${arr.map(_moCell).join("")}</tr>` : "";
+    // 上下半年各一张：桌面并排，手机上下叠，不用左右滑
+    const half = from => {
+      const row = (name, arr) => arr
+        ? `<tr><td class="mo-sym">${name}</td>${arr.slice(from, from + 6).map(_moCell).join("")}</tr>` : "";
+      return `<table class="mo-table">
+          <thead><tr><th></th>${MO_LABELS.slice(from, from + 6).map(l => `<th>${l}</th>`).join("")}</tr></thead>
+          <tbody>${row("VOO", monthly.VOO)}${row("QQQ", monthly.QQQ)}</tbody>
+        </table>`;
+    };
     return `<div class="dd-bench-label" style="margin-top:14px">月度季节性 · Monthly Seasonality</div>
       <div class="mo-scroll">
-        <table class="mo-table">
-          <thead><tr><th></th>${MO_LABELS.map(l => `<th>${l}</th>`).join("")}</tr></thead>
-          <tbody>${row("VOO", monthly.VOO)}${row("QQQ", monthly.QQQ)}</tbody>
-        </table>
+        ${half(0)}${half(6)}
       </div>
       <div class="dd-foot">按日历月分组：月末收盘价相对上月末收盘价的涨跌幅，同一月份跨多年样本取<b>中位数</b>与上涨概率（胜率，方块下方数字）；本月未收盘不计入。悬停格子查看均值/波动率/极值。</div>`;
   }

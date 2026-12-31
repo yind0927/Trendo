@@ -4032,7 +4032,7 @@
   .hc-card {
     background: var(--bg-2); border: 1px solid var(--line);
     border-radius: var(--radius); padding: 12px 14px;
-    cursor: pointer; transition: background .12s, border-color .12s;
+    cursor: pointer; transition: background .12s, border-color .12s; position: relative;
   }
   .hc-card:hover { background: var(--bg-3); border-color: var(--line-strong); }
   .hc-card:active { background: var(--bg-3); }
@@ -4044,9 +4044,11 @@
   }
   .hc-head-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
   .hc-head-top { display: flex; align-items: center; gap: 5px; }
-  .hc-head-right .status { min-width: 88px; justify-content: center; }
+  /* 卡片里的状态与旁边的评级 chip 同一套胶囊，不再是一块宽矩形 */
+  .hc-head-right .status { border-radius: 10px !important; padding: 2px 8px !important; justify-content: center; }
   .hc-grade-row { display: flex; align-items: center; gap: 5px; }
-  .hc-actions { display: flex; gap: 4px; }
+  /* 操作放在卡片右下角、与价格同一行，头部只留身份与状态 */
+  .hc-actions { display: flex; gap: 4px; position: absolute; right: 10px; bottom: 7px; }
   .hc-action {
     all: unset; cursor: pointer; display: flex; align-items: center; justify-content: center;
     width: 24px; height: 24px; border-radius: 5px; color: var(--fg-3);
@@ -5055,6 +5057,10 @@
   /* Now just the row that holds the shared zh/en pair, so these headings are sized by
      exactly the same rule as every other module title on the page. */
   .brief-title { display: inline-flex; align-items: baseline; gap: 8px; }
+  .brief-line b { color: var(--fg-0); font-weight: 650; }
+  .brief-line.li { padding-left: 14px; position: relative; }
+  .brief-line.li::before { content: ""; position: absolute; left: 3px; top: .72em; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+  .brief-time, .brief-age { white-space: nowrap; }
   .brief-time { font-size: 9px; color: var(--fg-3); font-family: var(--f-mono); margin-left: auto; }
   .brief-age { font-size: 9px; color: var(--fg-3); font-family: var(--f-mono); }
   .brief-toggle { all: unset; cursor: pointer; color: var(--fg-3); font-size: 15px; padding: 1px 5px; border-radius: 4px; line-height: 1; transition: transform .2s ease, color .15s; display: inline-block; }
@@ -5102,8 +5108,11 @@
   .dd-na { color: var(--fg-3); }
   .dd-foot { font-size: 9.5px; color: var(--fg-3); line-height: 1.5; margin-top: 9px; padding-top: 7px; border-top: 1px solid var(--line); }
   /* Monthly seasonality heatmap (within the drawdown card) */
-  .mo-scroll { overflow-x: auto; }
-  .mo-table { width: 100%; min-width: 560px; border-collapse: collapse; table-layout: fixed; }
+  .dd-table td .dd-n { text-align: left; padding-left: 12px; margin-top: 2px; }
+  .dd-table .dd-win { white-space: nowrap; }
+  .dd-win i { font-style: normal; }
+  .mo-scroll { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; }
+  .mo-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   .mo-table th { font-size: 9px; font-weight: 600; letter-spacing: 0.02em; color: var(--fg-3); text-align: center; padding: 0 2px 5px; border-bottom: 1px solid var(--line); }
   .mo-table th:first-child, .mo-table td.mo-sym { width: 42px; }
   .mo-table td { padding: 6px 2px; text-align: center; vertical-align: middle; }
@@ -5522,7 +5531,8 @@
 
   /* Cards */
   .sect-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-  .sect-card { border-radius: 12px; padding: 12px 14px; border: 1px solid; display: flex; flex-direction: column; gap: 5px; }
+  /* 状态只由右上角徽章与得分颜色表达，卡片本身不着色——26 张整片染色会盖过真正要看的数字 */
+  .sect-card { border-radius: 12px; padding: 12px 14px; border: 1px solid var(--line); background: var(--bg-1); display: flex; flex-direction: column; gap: 5px; }
   .sect-card-top { display: flex; justify-content: space-between; align-items: center; min-height: 20px; }
   .sect-rank { font-size: 10px; font-weight: 700; color: var(--fg-3); font-family: var(--f-mono); }
   .sect-state-badge { font-size: 9.5px; font-weight: 700; padding: 2px 6px; border-radius: 4px; }
@@ -5535,10 +5545,6 @@
   .sect-card-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; }
   .sect-card-ret { font-size: 10.5px; font-family: var(--f-mono); }
   .sect-card-slope { font-size: 10.5px; font-family: var(--f-mono); font-weight: 600; }
-  .sect-up   { background: var(--up-faint);     border-color: var(--up-line); }
-  .sect-start{ background: var(--orange-faint); border-color: var(--orange-line); }
-  .sect-cool { background: var(--accent-faint); border-color: var(--accent-line); }
-  .sect-weak { background: var(--down-faint);   border-color: var(--down-line); }
 
   /* Table */
   .sect-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 12px; border: 1px solid var(--line); }
@@ -5945,6 +5951,11 @@
     .opts-sb-zh { margin-left: 8px; font-size: 11px; }
     .opts-sb-table td.opts-sb-prin, .opts-sb-table td.opts-sb-method, .opts-sb-table td.opts-sb-timing { font-family: var(--f-sans); font-size: 11.5px; }
     .opts-sb-table td[data-l]::before { content: attr(data-l); color: var(--fg-3); margin-right: 8px; }
+    .brief-title { flex-direction: column; align-items: flex-start; gap: 2px; }
+    .hc-actions { bottom: 5px; }
+    .hc-action { width: 30px; height: 30px; }
+    .mo-scroll { grid-template-columns: 1fr; }
+    .dd-table .dd-win i { display: none; }
     /* 列表一屏放完，不横滑 */
     table.holdings, table.sim-holdings,
     table.holdings.closed-tab, table.sim-holdings.closed-tab { min-width: 0; }
@@ -7247,8 +7258,8 @@
   </div>
 </div>
 
-<script src="data.js?v=961"></script>
-<script src="desk.js?v=961"></script>
+<script src="data.js?v=962"></script>
+<script src="desk.js?v=962"></script>
 <script>
 if ("serviceWorker" in navigator) {
   // Auto-reload when a new SW activates (skipWaiting in install + claim in activate
