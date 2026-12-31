@@ -36,6 +36,7 @@
        不要再直接写死 oklch(0.77 0.15 158 / .3)——那样浅色模式下不会跟着变。 */
     --up-c: 0.77 0.15 158; --down-c: 0.71 0.17 25; --warn-c: 0.80 0.15 75; --danger-c: 0.69 0.18 22; --orange-c: 0.75 0.17 50;
     --ok-c: 0.77 0.15 158; --neutral-c: 0.65 0.02 250; --accent-c: 0.78 0.12 var(--accent-h);
+    --ns-text: oklch(0.72 0.19 18);   /* 近止损的字：底色仍是深红，字提亮才看得清 */
     --ns-c: 0.58 0.23 18; --pb-c: 0.76 0.13 18;   /* 近止损 / 回调 */
     --ov-c: 1 0 0;            /* 悬停、分隔线这类薄覆盖层：深色叠白、浅色叠黑 */
     --on-accent: oklch(0.14 0.012 250); --on-accent-w: #fff;   /* 强调色底上的文字 */
@@ -1289,6 +1290,7 @@
 
     --up-c: 0.51 0.135 156; --down-c: 0.55 0.20 25; --warn-c: 0.53 0.115 70; --danger-c: 0.55 0.20 25; --orange-c: 0.55 0.165 43;
     --ok-c: 0.51 0.135 156; --neutral-c: 0.50 0.02 250; --accent-c: 0.505 0.10 var(--accent-h);
+    --ns-text: oklch(0.50 0.21 18);
     --ns-c: 0.50 0.21 18; --pb-c: 0.56 0.17 18;
     --ov-c: 0.25 0.02 250;
     --on-accent: #fff; --on-accent-w: #fff;
@@ -1809,11 +1811,11 @@
 
   .status.near-stop {
     background: oklch(var(--ns-c) / .18);
-    color: oklch(var(--ns-c));
+    color: var(--ns-text);
     border: 1px solid oklch(var(--ns-c) / .40);
     animation: pulseDanger 2.4s infinite;
   }
-  .status.near-stop .dot { background: oklch(var(--ns-c)); }
+  .status.near-stop .dot { background: var(--ns-text); }
 
   .status.pullback {
     background: oklch(var(--pb-c) / .13);
@@ -7255,8 +7257,8 @@
   </div>
 </div>
 
-<script src="data.js?v=963"></script>
-<script src="desk.js?v=963"></script>
+<script src="data.js?v=964"></script>
+<script src="desk.js?v=964"></script>
 <script>
 if ("serviceWorker" in navigator) {
   // Auto-reload when a new SW activates (skipWaiting in install + claim in activate
