@@ -261,6 +261,7 @@
     display: flex; flex-direction: column; justify-content: space-between;
   }
   .ov-card-hd{ display: flex; flex-direction: column; gap: 6px; }
+  .lb-en i { font-style: normal; }
   .ov-tick{ width: 18px; height: 2px; background: var(--accent); border-radius: 1px; flex-shrink: 0; }
   .ov-card .label{
     display: flex; align-items: center; gap: 6px;
@@ -5868,9 +5869,12 @@
     .overview > .ov-card:not(#nav-card) .value { font-size: 19px; }
     .overview > #nav-card .value { font-size: 28px; }
     .overview .ov-card .sub { font-size: 11px; }
-    /* 每张卡只留一个标签、一个数字、一行说明；英文名与次要拆分只在桌面显示 */
-    .lb-en, .overview .m-hide { display: none; }
-    .overview > .ov-card { padding: 14px; min-height: 0; gap: 10px; }
+    /* 每张卡：中文名 + 小号英文（与分区标题同一写法）、一个数字、一行说明；次要拆分只在桌面显示 */
+    .overview .m-hide { display: none; }
+    .label > span:has(> .lb-en) { display: inline-flex; flex-direction: row-reverse; align-items: baseline; justify-content: flex-end; gap: 7px; }
+    .lb-en { font-family: var(--f-mono); font-size: 9px; font-weight: 500; letter-spacing: .06em; color: var(--fg-3); white-space: nowrap; }
+    .lb-en i { display: none; }
+    .overview > .ov-card { padding: 16px; min-height: 0; gap: 12px; }
     .overview > .ov-card .label { font-family: var(--f-sans); font-size: 11.5px; font-weight: 500; letter-spacing: 0; }
     .ov-alloc .alloc-head .label { font-family: var(--f-sans); font-size: 11.5px; font-weight: 500; letter-spacing: 0; }
     .overview .ov-bw-row { padding: 2px 6px; }
@@ -7141,8 +7145,8 @@
   </div>
 </div>
 
-<script src="data.js?v=959"></script>
-<script src="desk.js?v=959"></script>
+<script src="data.js?v=960"></script>
+<script src="desk.js?v=960"></script>
 <script>
 if ("serviceWorker" in navigator) {
   // Auto-reload when a new SW activates (skipWaiting in install + claim in activate
