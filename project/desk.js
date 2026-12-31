@@ -7263,8 +7263,8 @@ function rsAdjustGrade(grade, rsResult) {
       el.innerHTML = html.includes("sim-section-label") ? html : `<div class="sim-section-label"><span class="ssl-zh">多空表现</span><span class="ssl-en">History Performance</span><span class="ssl-rule"></span></div>` + html;
       return true;
     };
-    if (_bp.generating) { setHTML(`<div class="bp-empty">正在生成今天的 AI 总结并记录推荐标的…（约 10–20 秒）</div>`); return; }
-    if (_bp.loading && !_bp.data) { setHTML(`<div class="bp-empty">加载记录…</div>`); return; }
+    if (_bp.generating) { setHTML(loaderHTML("正在生成今天的 AI 总结，约 10–20 秒", true)); return; }
+    if (_bp.loading && !_bp.data) { setHTML(loaderHTML("正在加载记录", true)); return; }
     if (_bp.err && !_bp.data) { setHTML(`<div class="bp-empty">加载失败：${bpEsc(_bp.err)}　<button class="btn" id="bp-retry">重试</button></div>`); $("#bp-retry")?.addEventListener("click", () => bpLoad(true)); return; }
     const cohorts = _bp.data || [];
     if (!cohorts.length) {
@@ -9343,7 +9343,7 @@ function rsAdjustGrade(grade, rsResult) {
       const remaining = pos.manualMark * 100 * pos.qty;
       const cap       = pos.premium > 0 ? (pos.premium - pos.manualMark) / pos.premium * 100 : 0;
       const fCls      = float_ > 0 ? "up" : float_ < 0 ? "down" : "";
-      markRow = `<span class="opts-mark-tag" data-opt-mark="${pos.id}" title="点击更新当前价">现价 $${pos.manualMark.toFixed(2)}<span class="muted" style="font-size:9px"> @${(pos.manualMarkAt || "").slice(5)}</span></span>
+      markRow = `<span class="opts-mark-tag" data-opt-mark="${pos.id}" title="点击更新当前价">现价 $${pos.manualMark.toFixed(2)}${pos.manualMarkAt ? `<span class="muted" style="font-size:9px"> @${pos.manualMarkAt.slice(5)}</span>` : ""}</span>
         <span class="muted">已捕获</span> <b class="${fCls}">${float_ >= 0 ? "+" : "−"}$${Math.abs(float_).toFixed(0)}</b>
         <span class="muted" style="font-size:9.5px">(${cap.toFixed(0)}%) · 尚余 $${remaining.toFixed(0)}</span>`;
     } else {
@@ -10002,7 +10002,7 @@ function rsAdjustGrade(grade, rsResult) {
 
   function _optStrategiesHTML() {
     const STRATS = [
-      { icon: "📈", group: "看涨", sub: "Bullish", strats: [
+      { group: "看涨", sub: "Bullish", strats: [
         { name: "CSP",             zh: "现金担保看跌",
           prin: "卖Put收权利金，以行权价为有偿买入意愿价；OTM到期权利金全收，被指派则以更低成本持股",
           method: "卖OTM Put · 保证金=行权价×100×张 · 30–45 DTE",
@@ -10024,7 +10024,7 @@ function rsAdjustGrade(grade, rsResult) {
           method: "卖OTM Put + 买OTM Call（同期限，权利金近似抵消）",
           timing: "强烈看涨 · 愿意承担下行 · 两份权利金接近" },
       ]},
-      { icon: "📉", group: "看跌 / 对冲", sub: "Bearish · Hedge", strats: [
+      { group: "看跌 / 对冲", sub: "Bearish · Hedge", strats: [
         { name: "Bear Call Spread", zh: "熊市看涨价差",
           prin: "卖低行权价Call收权利金，买高行权价Call封顶风险；价格不超过卖出份行权价则全收",
           method: "卖低Call + 买高Call（同期限） · 最大亏损=价差宽度−净权利金",
@@ -10042,7 +10042,7 @@ function rsAdjustGrade(grade, rsResult) {
           method: "持股 + 买OTM Put + 卖OTM Call（同期限）",
           timing: "持仓大幅盈利需保护 · IV偏高（卖出份收益厚）" },
       ]},
-      { icon: "↔️", group: "横盘 Neutral", sub: "Neutral · Income", strats: [
+      { group: "横盘 Neutral", sub: "Neutral · Income", strats: [
         { name: "CC",              zh: "备兑看涨",
           prin: "以持股作担保卖出Call，OTM到期权利金全收，被行权则以行权价卖出正股；主动摊薄持股成本",
           method: "持股 + 卖OTM Call · 21–30 DTE",
@@ -10068,7 +10068,7 @@ function rsAdjustGrade(grade, rsResult) {
           method: "卖近期期权 + 买远期同行权价期权 · 平值行权价",
           timing: "近月IV > 远月IV · 预期价格横盘 · 事件前近月IV被抬高" },
       ]},
-      { icon: "📊", group: "波动率", sub: "Volatility Play", strats: [
+      { group: "波动率", sub: "Volatility Play", strats: [
         { name: "Long Straddle",  zh: "买入跨式",
           prin: "同时买ATM Call + ATM Put，方向未知押大波动；只要实际波动率超过隐含波动率就能盈利",
           method: "买ATM Call + 买ATM Put（同行权价，同期限）",
@@ -10087,14 +10087,14 @@ function rsAdjustGrade(grade, rsResult) {
     const rows = strats => strats.map(s => `<tr>
       <td class="opts-sb-name"><b>${s.name}</b><span class="opts-sb-zh">${s.zh}</span></td>
       <td class="opts-sb-prin">${s.prin}</td>
-      <td class="opts-sb-method">${s.method}</td>
-      <td class="opts-sb-timing">${s.timing}</td>
+      <td class="opts-sb-method" data-l="方法">${s.method}</td>
+      <td class="opts-sb-timing" data-l="时机">${s.timing}</td>
     </tr>`).join("");
 
     const sections = STRATS.map(g => `
       <div class="opts-sb-section">
         <div class="opts-sb-hd">
-          <span class="opts-sb-icon">${g.icon}</span>${g.group}
+          ${g.group}
           <span class="opts-sb-sub">${g.sub}</span>
         </div>
         <div class="opts-sb-scroll">
@@ -11691,7 +11691,7 @@ function rsAdjustGrade(grade, rsResult) {
           ${simTile("盈利数量", b.wins.length, b.wins.length ? "up" : "")}
           ${simTile("亏损数量", b.losses.length, b.losses.length ? "down" : "")}
           ${simTile("持平数量", b.evens.length)}
-          ${simTile("总体胜率", b.winRatePct !== null ? b.winRatePct.toFixed(0) + "%" : "—", b.winRatePct !== null && b.winRatePct >= 50 ? "up" : "down")}
+          ${simTile("总体胜率", b.winRatePct !== null ? b.winRatePct.toFixed(0) + "%" : "—", b.winRatePct === null ? "" : b.winRatePct >= 50 ? "up" : "down")}
         </div>
 
         ${_monthSubTitleHTML("收益率", "Returns", "closed", "逐笔简单平均")}
@@ -11699,25 +11699,14 @@ function rsAdjustGrade(grade, rsResult) {
           ${b.closedOnlyItems.length ? `
             ${simTile("平均收益率", (b.avgPct >= 0 ? "+" : "") + b.avgPct.toFixed(1) + "%", b.avgPct >= 0 ? "up" : "down")}
             ${simTile("中位数收益率", (b.medPct >= 0 ? "+" : "") + b.medPct.toFixed(1) + "%", b.medPct >= 0 ? "up" : "down")}
-            ${simTile("平均盈利收益率", b.avgWinPct !== null ? "+" + b.avgWinPct.toFixed(1) + "%" : "—", "up")}
-            ${simTile("平均亏损收益率", b.avgLossPct !== null ? b.avgLossPct.toFixed(1) + "%" : "—", "down")}
+            ${simTile("平均盈利收益率", b.avgWinPct !== null ? "+" + b.avgWinPct.toFixed(1) + "%" : "—", b.avgWinPct !== null ? "up" : "")}
+            ${simTile("平均亏损收益率", b.avgLossPct !== null ? b.avgLossPct.toFixed(1) + "%" : "—", b.avgLossPct !== null ? "down" : "")}
           ` : simTile("暂无已平仓交易", "—", "", "当月新开仓位尚未平仓")}
         </div>
 
         ${_monthSubTitleHTML("最佳 / 最差", "Best / Worst", "combined")}
         ${b.bestItem && b.worstItem ? `
-        <div class="simbw-row">
-          <div class="simbw-card up">
-            <div class="simbw-label">最佳股票${_bwStateHTML(b.bestItem)}</div>
-            <div class="simbw-sym">${b.bestItem.h.sym}<span class="simbw-name">${b.bestItem.h.name || ""}</span></div>
-            <div class="simbw-pct up">${b.bestItem.pct >= 0 ? "+" : ""}${b.bestItem.pct.toFixed(1)}%</div>
-          </div>
-          <div class="simbw-card down">
-            <div class="simbw-label">最差股票${_bwStateHTML(b.worstItem)}</div>
-            <div class="simbw-sym">${b.worstItem.h.sym}<span class="simbw-name">${b.worstItem.h.name || ""}</span></div>
-            <div class="simbw-pct down">${b.worstItem.pct >= 0 ? "+" : ""}${b.worstItem.pct.toFixed(1)}%</div>
-          </div>
-        </div>` : `<div class="simb-note">当月暂无开仓记录</div>`}
+        ${bestWorstHTML(b.bestItem, b.worstItem, _bwStateHTML)}` : `<div class="simb-note">当月暂无开仓记录</div>`}
 
         ${_monthSubTitleHTML("评级分层表现", "Grade Tiers", "combined")}
         ${b.gradeTableHTML}
@@ -11944,7 +11933,7 @@ function rsAdjustGrade(grade, rsResult) {
         if (cached) { renderFrozenMonthBody(bodyEl, det, cached); return; }
         if (bodyEl.dataset.loading === "1") return;
         bodyEl.dataset.loading = "1";
-        bodyEl.innerHTML = `<div class="simb-month-loading">对比大盘加载中…</div>`;
+        bodyEl.innerHTML = loaderHTML("正在对比大盘");
         const result = await computeFrozenMonth(desc);
         bodyEl.dataset.loading = "0";
         if (result.error) {
@@ -12154,7 +12143,7 @@ function rsAdjustGrade(grade, rsResult) {
         : null;
       const tile3 = scopeToMonth
         ? simTile("资金利用率", utilizationPct !== null ? utilizationPct.toFixed(0) + "%" : "—", utilCls,
-            utilizationPct !== null ? `模拟仓 $${Math.round(notional / 1000)}k 基准` : "")
+            utilizationPct !== null ? `$${Math.round(notional / 1000)}k 基准` : "")
         : simTile("平均持仓天数", avgDays !== null ? avgDays + " 天" : "—", "", "全部已平仓交易的平均持有时长");
       const subTitle = (zh, en, scope, note) => `
         <div class="simb-subtitle">
@@ -12297,18 +12286,7 @@ function rsAdjustGrade(grade, rsResult) {
         ${rvwFold("attr", "详情分布", "Breakdown", `
           ${subTitle("最佳 / 最差", "Best / Worst")}
           ${bestItem && worstItem ? `
-          <div class="simbw-row">
-            <div class="simbw-card up">
-              <div class="simbw-label">最佳股票</div>
-              <div class="simbw-sym">${bestItem.h.sym}<span class="simbw-name">${bestItem.h.name || ""}</span></div>
-              <div class="simbw-pct up">${bestItem.pct >= 0 ? "+" : ""}${bestItem.pct.toFixed(1)}%</div>
-            </div>
-            <div class="simbw-card down">
-              <div class="simbw-label">最差股票</div>
-              <div class="simbw-sym">${worstItem.h.sym}<span class="simbw-name">${worstItem.h.name || ""}</span></div>
-              <div class="simbw-pct down">${worstItem.pct >= 0 ? "+" : ""}${worstItem.pct.toFixed(1)}%</div>
-            </div>
-          </div>` : `<div class="simb-note">暂无已平仓交易</div>`}
+          ${bestWorstHTML(bestItem, worstItem)}` : `<div class="simb-note">暂无已平仓交易</div>`}
           ${subTitle("评级分层表现", "Grade Tiers")}
           ${gradeTableHTML}
           ${subTitle("行业表现", "Sector Performance")}
@@ -12345,8 +12323,8 @@ function rsAdjustGrade(grade, rsResult) {
 
     const { peak, ddPct } = simMonthlyPeakDrawdown(peakStorageKey, monthKey, b.monthPnl);
     const scaleTile3HTML = simTile("资金利用率", b.utilizationPct !== null ? b.utilizationPct.toFixed(0) + "%" : "—", b.utilCls,
-      b.utilizationPct !== null ? `模拟仓 $${Math.round(notional / 1000)}k 基准` : "");
-    const ddTileHTML = simTile("本月回撤", peak > 0 ? "−" + ddPct.toFixed(1) + "%" : "—", ddPct > 0 ? "down" : "",
+      b.utilizationPct !== null ? `$${Math.round(notional / 1000)}k 基准` : "");
+    const ddTileHTML = simTile("本月回撤", peak > 0 ? (ddPct >= 0.05 ? "−" : "") + ddPct.toFixed(1) + "%" : "—", ddPct >= 0.05 ? "down" : "",
       peak > 0 ? `峰值 ${fmt.signed(Math.round(peak))}` : "尚未产生正向峰值");
     const countSub = b.openCount && b.closedCount ? `${b.openCount} 笔持仓中 · ${b.closedCount} 笔已平仓`
       : b.openCount ? `${b.openCount} 笔持仓中，本月暂无平仓`
@@ -13271,7 +13249,7 @@ function rsAdjustGrade(grade, rsResult) {
         <button class="btn primary" id="sim-archive-do" ${usable && (open || SIM_CLOSED.length) ? "" : "disabled"}>存档并重置模拟仓</button>
       </div>
       <div class="sim-section-label"><span class="ssl-zh">已有存档</span><span class="ssl-en">History</span><span class="ssl-rule"></span></div>
-      <div id="sim-archive-list"><div class="sa-note">读取中…</div></div>`;
+      <div id="sim-archive-list">${loaderHTML("正在读取存档")}</div>`;
     const listEl = $("#sim-archive-list");
     if (!usable) { listEl.innerHTML = `<div class="sa-note">—</div>`; return; }
     const list = await archFetchList();
@@ -13791,18 +13769,7 @@ function rsAdjustGrade(grade, rsResult) {
           <span class="simb-sub-zh">最佳 / 最差</span><span class="simb-sub-en">Best / Worst</span>
         </div>
         <div>
-          <div class="simbw-row">
-            <div class="simbw-card up">
-              <div class="simbw-label">最佳股票</div>
-              <div class="simbw-sym">${realBest.h.sym}<span class="simbw-name">${realBest.h.name || ""}</span></div>
-              <div class="simbw-pct up">${realBest.pct >= 0 ? "+" : ""}${realBest.pct.toFixed(1)}%</div>
-            </div>
-            <div class="simbw-card down">
-              <div class="simbw-label">最差股票</div>
-              <div class="simbw-sym">${realWorst.h.sym}<span class="simbw-name">${realWorst.h.name || ""}</span></div>
-              <div class="simbw-pct down">${realWorst.pct >= 0 ? "+" : ""}${realWorst.pct.toFixed(1)}%</div>
-            </div>
-          </div>
+          ${bestWorstHTML(realBest, realWorst)}
         </div>` : ""}
       </div>
 
@@ -14082,7 +14049,7 @@ function rsAdjustGrade(grade, rsResult) {
     const isSimMode = closedArr != null && closedArr !== CLOSED_POSITIONS;
     const sortMode = _eqSortMode;
     if (!closed.length) return `<div class="eq-empty">暂无已平仓记录</div>`;
-    if (isSimMode && simHistLoading) return `<div class="eq-empty">正在加载历史价格…</div>`;
+    if (isSimMode && simHistLoading) return loaderHTML("正在加载历史价格");
 
     // Group partial closes into trades (sym + entry + cost)
     const tradeMap = new Map();
@@ -15122,13 +15089,7 @@ function rsAdjustGrade(grade, rsResult) {
 
     let body;
     if (_mvLoading) {
-      // 骨架屏而不是一行「加载中…」：卡片高度基本不变，出结果时不会整页跳一下
-      body = `<div class="mv-skel" aria-live="polite" aria-busy="true">
-        <div class="mv-skel-hd"><i style="width:120px;height:26px"></i><i style="width:90px;height:22px"></i></div>
-        <div class="mv-skel-grid">${"<i></i>".repeat(4)}</div>
-        <div class="mv-skel-rows">${`<i></i>`.repeat(5)}</div>
-        <div class="mv-skel-note">正在拉取 ${_mvSym} 的全部历史日线…</div>
-      </div>`;
+      body = loaderHTML(`正在分析 ${_mvSym} 的全部历史日线`, true);
     } else if (_mvError) {
       body = `<div class="mv-empty mv-err">
         <div>拿不到 <b>${_mvSym}</b> 的历史数据${
@@ -15940,13 +15901,7 @@ function rsAdjustGrade(grade, rsResult) {
 
     // Loading state
     panel.style.display = "";
-    panel.innerHTML = `<div class="sa-loading">
-      <div class="sa-spinner"></div>
-      <div>
-        <div>正在分析 <span class="mono" style="color:var(--fg-0);font-weight:700">${sym}</span>…</div>
-        <div style="font-size:11px;color:var(--fg-3);margin-top:3px">拉取财务数据 · 计算技术指标 · AI 综合解读</div>
-      </div>
-    </div>`;
+    panel.innerHTML = loaderHTML(`正在分析 ${sym}：财务数据、技术指标与 AI 解读`, true);
     if (btn) { btn.disabled = true; btn.textContent = "分析中…"; }
 
     try {
@@ -19691,7 +19646,7 @@ function rsAdjustGrade(grade, rsResult) {
       </div>
       ${sec("今日简报", "Briefing", "AI 日报")}
       <div class="brief-card" id="market-brief">
-        <div class="brief-loading">正在生成今日市场简报…</div>
+        ${loaderHTML("正在生成今日市场简报")}
       </div>
       ${sec("当前状态", "Now", "实时价")}
       ${fgNote ? `<div class="mkp-pending"><span class="mkp-pending-dot" style="background:var(--warn)"></span><span>${fgNote}</span></div>` : ""}
@@ -19738,20 +19693,27 @@ function rsAdjustGrade(grade, rsResult) {
     el.innerHTML = `<div class="mkt-loading mkt-fail"><span>市场数据暂时拿不到</span><button class="btn" type="button">重试</button></div>`;
     el.querySelector("button").addEventListener("click", fetchMarketData);
   }
-  function marketSkeletonHTML() {
-    return `<div class="page-topbar"><div class="page-title"><span class="page-title-en">Market</span><span class="page-title-zh">市场</span></div></div>
-      <div class="mv-skel mkt-skel" role="status" aria-label="正在加载市场数据">
-        <i style="height:58px"></i><i style="height:210px"></i>
-        <div class="mkt-skel-2"><i style="height:140px"></i><i style="height:140px"></i></div>
-        <i style="height:260px"></i>
+  // 全站统一的等待样式：与启动页同一条加载条 + 一句说明。需要联网才能出内容的模块都用它，
+  // 不再各写一套（骨架线框 / 转圈 / 纯文字）。big = 整页级的等待。
+  // 最佳/最差两张卡；只有一笔时最佳最差是同一只，只给一张。数字颜色跟盈亏走，不跟位置走。
+  function bestWorstHTML(best, worst, stateOf = () => "") {
+    const one = (it, label, cls) => `<div class="simbw-card ${cls}">
+        <div class="simbw-label">${label}${stateOf(it)}</div>
+        <div class="simbw-sym">${it.h.sym}<span class="simbw-name">${it.h.name || ""}</span></div>
+        <div class="simbw-pct ${it.pct >= 0 ? "up" : "down"}">${it.pct >= 0 ? "+" : ""}${it.pct.toFixed(1)}%</div>
       </div>`;
+    return `<div class="simbw-row">${best.h === worst.h ? one(best, "唯一一笔", best.pct >= 0 ? "up" : "down")
+      : one(best, "最佳股票", "up") + one(worst, "最差股票", "down")}</div>`;
+  }
+  function loaderHTML(text, big) {
+    return `<div class="tr-loader${big ? " big" : ""}" role="status"><div class="splash-bar"></div><span>${text}</span></div>`;
   }
   async function fetchMarketData() {
     const el = $("#market-content");
     if (!el) return;
     // 已经有内容就先留着旧的，在后台换新，不再每次进页面都清空整页
     const hadContent = !!el.querySelector("#sector-rotation");
-    if (!hadContent) el.innerHTML = marketSkeletonHTML();
+    if (!hadContent) el.innerHTML = `<div class="page-topbar"><div class="page-title"><span class="page-title-en">Market</span><span class="page-title-zh">市场</span></div></div>${loaderHTML("正在加载市场数据", true)}`;
     try {
       // The cycle card shows one trading year (252 sessions). EMA200 needs 200 sessions
       // before it produces its first value, so the request reaches back far enough to
@@ -20071,7 +20033,7 @@ function rsAdjustGrade(grade, rsResult) {
 
     const refreshBtn = el.querySelector(".brief-refresh, .brief-gen-btn");
     if (refreshBtn?.classList.contains("brief-refresh")) refreshBtn.classList.add("spinning");
-    else el.innerHTML = `<div class="brief-loading">正在分析持仓…</div>`;
+    else el.innerHTML = loaderHTML("正在分析持仓");
 
     try {
       // Encode: sym:pnlPct:rMult:days:status:earnings:trimInfo
@@ -20198,7 +20160,7 @@ function rsAdjustGrade(grade, rsResult) {
 
     const refreshBtn = el.querySelector(".brief-refresh");
     if (refreshBtn) refreshBtn.classList.add("spinning");
-    else el.innerHTML = `<div class="brief-loading">正在生成今日市场简报…</div>`;
+    else el.innerHTML = loaderHTML("正在生成今日市场简报");
 
     try {
       const params = new URLSearchParams();
@@ -20374,7 +20336,7 @@ function rsAdjustGrade(grade, rsResult) {
     if (!el) return;
     const refreshBtn = el.querySelector(".brief-refresh");
     if (refreshBtn) refreshBtn.classList.add("spinning");
-    else el.innerHTML = `<div class="brief-loading">正在计算历史回撤情景…</div>`;
+    else el.innerHTML = loaderHTML("正在计算历史回撤情景");
 
     try {
       const params = new URLSearchParams({ gen: "1" });

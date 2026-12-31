@@ -2459,7 +2459,7 @@
   .opts-comp-legend { display: flex; gap: 14px; font-size: 9.5px; color: var(--fg-3); margin-top: 6px; font-family: var(--f-mono); }
   .opts-comp-legend-note { font-family: inherit; margin-top: 10px; }
   /* ── 权利金现金流：压缩成单行，与上方已实现口径区分 */
-  .opts-cf-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 13px; border-radius: 10px;
+  .opts-cf-line { margin-bottom: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 13px; border-radius: 10px;
     background: var(--bg-2); font-size: 11px; color: var(--fg-2); font-family: var(--f-mono); }
   .opts-cf-tag { font-family: var(--f-sans); font-size: 9.5px; font-weight: 700; letter-spacing: .04em; color: var(--fg-3);
     border: 1px solid var(--line); border-radius: 20px; padding: 2px 9px; flex-shrink: 0; }
@@ -2486,7 +2486,6 @@
   .opts-strat-book { padding: 10px 0 4px; display: flex; flex-direction: column; gap: 14px; }
   .opts-sb-section { background: var(--bg-1); border-radius: 8px; padding: 12px 14px; }
   .opts-sb-hd { font-size: 11.5px; font-weight: 700; color: var(--fg-1); display: flex; align-items: center; gap: 7px; margin-bottom: 10px; }
-  .opts-sb-icon { font-size: 13px; }
   .opts-sb-sub { font-size: 9px; color: var(--fg-3); font-weight: 400; letter-spacing: .04em; margin-left: 2px; }
   .opts-sb-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .opts-sb-table { width: 100%; border-collapse: collapse; font-size: 11px; min-width: 560px; }
@@ -3666,22 +3665,6 @@
   .mv-hd-name { font-size:12px; color:var(--fg-3); font-style:normal; margin-left:9px; font-weight:400;
     min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
-  /* 骨架屏：卡片高度接近出结果后的高度，避免整页跳一下 */
-  .mv-skel { margin-top:14px; }
-  .mv-skel i { display:block; border-radius:6px; background:var(--bg-2); position:relative; overflow:hidden; }
-  .mv-skel i::after { content:""; position:absolute; inset:0; transform:translateX(-100%);
-    background:linear-gradient(90deg, transparent, color-mix(in oklch, var(--fg-3) 12%, transparent), transparent);
-    animation:mvShimmer 1.3s infinite; }
-  @keyframes mvShimmer { 100% { transform:translateX(100%); } }
-  .mv-skel-hd { display:flex; justify-content:space-between; align-items:center; padding-bottom:12px;
-    border-bottom:1px solid var(--line); }
-  .mv-skel-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:12px 0; }
-  .mv-skel-grid i { height:62px; border-radius:10px; }
-  .mv-skel-rows { border:1px solid var(--line); border-radius:10px; overflow:hidden; }
-  .mv-skel-rows i { height:44px; border-radius:0; border-top:1px solid var(--line); }
-  .mv-skel-rows i:first-child { border-top:none; }
-  .mv-skel-note { margin-top:10px; text-align:center; font-size:11px; color:var(--fg-3); }
-  @media (prefers-reduced-motion: reduce) { .mv-skel i::after { animation:none; } }
   .mv-warn { margin:10px 0 0; padding:8px 11px; border-radius:8px; font-size:11px; line-height:1.6;
     color:var(--warn); background:color-mix(in oklch, var(--warn) 10%, transparent); }
 
@@ -3757,7 +3740,6 @@
     .mv-mid-name { font-size:10px; }
     .mv-mid-mult { font-size:8.5px; }
     .mv-use-l { font-size:11px; }
-    .mv-skel-grid { grid-template-columns:repeat(2,1fr); }
     .mv-freq-t { font-size:9px; }
     .mv-freq-legend { gap:9px; }
     .mv-freq-legend i { font-size:8.5px; }
@@ -3794,7 +3776,6 @@
 
   /* Loading state */
   .sa-loading { display: flex; align-items: center; gap: 14px; padding: 28px 20px; color: var(--fg-2); font-size: 13px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 16px; }
-  .sa-spinner { width: 20px; height: 20px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; flex-shrink: 0; }
 
   /* Analysis card */
   .sa-card { background: var(--bg-1); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin-bottom: 16px; }
@@ -4701,7 +4682,9 @@
   .mkb-def-v { font-size: 12px; color: var(--fg-2); line-height: 1.6; min-width: 0; }
   .mkb-def-v b { color: var(--fg-1); font-weight: 600; }
   @media (max-width: 768px) {
-    .mkb-metrics { grid-template-columns: 1fr; }
+    .mkb-metrics { gap: 6px; }
+    .mkb-m { padding: 8px; }
+    .mkb-m-l { white-space: normal; letter-spacing: 0; line-height: 1.35; min-height: 2.7em; }
       .mkb-def { flex-direction: column; gap: 2px; }
     .mkb-def-k { flex-basis: auto; }
   }
@@ -5023,7 +5006,7 @@
   /* AI Market Brief card */
   .brief-card { background: var(--bg-1); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 12px; margin-bottom: 0; }
   .brief-head { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; }
-  .brief-badge { font-size: 8px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; background: var(--accent); color: oklch(0.14 0.012 250); border-radius: 3px; padding: 1px 4px; flex-shrink: 0; }
+  .brief-badge { font-size: 9px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; background: var(--accent); color: oklch(0.14 0.012 250); border-radius: 3px; padding: 1px 4px; flex-shrink: 0; }
   /* Same tier as the other module titles — it was 10px mono uppercase while its
      neighbours were 12.5px, which read as a caption rather than a heading. */
   /* Now just the row that holds the shared zh/en pair, so these headings are sized by
@@ -5045,7 +5028,6 @@
   .brief-headlines { display: flex; flex-direction: column; gap: 3px; }
   .brief-hl { font-size: 11px; color: var(--fg-3); line-height: 1.4; padding-left: 9px; position: relative; }
   .brief-hl::before { content: "·"; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
-  .brief-loading { display: flex; align-items: center; gap: 8px; color: var(--fg-3); font-size: 12px; padding: 2px 0; animation: pulse 1.8s ease-in-out infinite; }
   .brief-error { color: var(--fg-3); font-size: 12px; padding: 2px 0; }
   .brief-gen-btn { all: unset; cursor: pointer; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; color: var(--accent); font-family: var(--f-mono); padding: 3px 8px; border: 1px solid color-mix(in oklch, var(--accent) 50%, transparent); border-radius: 4px; opacity: 0.8; transition: opacity .15s, background .15s; }
   .brief-gen-btn:hover { opacity: 1; background: color-mix(in oklch, var(--accent) 10%, transparent); }
@@ -5784,6 +5766,9 @@
     content: ""; position: absolute; inset: 0; width: 40%; border-radius: 2px;
     background: var(--accent); animation: splashBar 1.1s ease-in-out infinite;
   }
+  .tr-loader { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 22px 0; font-size: 12px; color: var(--fg-3); text-align: center; }
+  .tr-loader.big { min-height: 260px; }
+  #market-content > .tr-loader.big { min-height: 55vh; }
   @keyframes splashBar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
   @keyframes splashBreath { 0%, 100% { opacity: .9; } 50% { opacity: .35; } }
   /* Demo mode banner */
@@ -5873,10 +5858,6 @@
   .page-topbar + .sim-section-label, #market-content > .page-topbar + .mkt-sec { margin-top: 0; }
   /* 模拟仓出场质量：分区标题已经写了名字，卡片里不再重复一遍 */
   #sim-eq-content > .analytics-card > .analytics-card-title:first-child { display: none; }
-  .mkt-skel i + i, .mkt-skel > i, .mkt-skel-2 { margin-bottom: 16px; }
-  .mkt-skel i { border-radius: 12px; }
-  .mkt-skel-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .mkt-skel-2 i { margin: 0 !important; }
   .mkt-fail { flex-direction: column; }
   @media (max-width: 768px) {
     html:has(body.drawer-open) { overflow: hidden; }
@@ -5903,6 +5884,21 @@
     @media (max-width: 380px) {
       .overview > .ov-card:not(#nav-card) .value { font-size: 18px; }
     }
+    /* 单数个指标时最后一张铺满，不留半行空白 */
+    .sim-a-stats > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .cyc-log > summary { padding: 9px 0; }
+    .wl-scoring-toggle, #inspirations-view .sim-section-label .btn { min-height: 34px; }
+    .simb-current-details .simb-note { margin-top: 10px; }
+    /* 策略手册：每个策略一段，不横滑 */
+    .opts-sb-table { min-width: 0; }
+    .opts-sb-table thead { display: none; }
+    .opts-sb-table, .opts-sb-table tbody, .opts-sb-table tr, .opts-sb-table td { display: block; }
+    .opts-sb-table tr { padding: 10px 0; }
+    .opts-sb-table td { padding: 2px 0; width: auto; }
+    .opts-sb-name b, .opts-sb-zh { display: inline; }
+    .opts-sb-zh { margin-left: 8px; font-size: 11px; }
+    .opts-sb-table td.opts-sb-prin, .opts-sb-table td.opts-sb-method, .opts-sb-table td.opts-sb-timing { font-family: var(--f-sans); font-size: 11.5px; }
+    .opts-sb-table td[data-l]::before { content: attr(data-l); color: var(--fg-3); margin-right: 8px; }
     /* 列表一屏放完，不横滑 */
     table.holdings, table.sim-holdings,
     table.holdings.closed-tab, table.sim-holdings.closed-tab { min-width: 0; }
@@ -7145,8 +7141,8 @@
   </div>
 </div>
 
-<script src="data.js?v=958"></script>
-<script src="desk.js?v=958"></script>
+<script src="data.js?v=959"></script>
+<script src="desk.js?v=959"></script>
 <script>
 if ("serviceWorker" in navigator) {
   // Auto-reload when a new SW activates (skipWaiting in install + claim in activate
