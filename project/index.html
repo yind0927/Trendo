@@ -4032,7 +4032,7 @@
   .hc-card {
     background: var(--bg-2); border: 1px solid var(--line);
     border-radius: var(--radius); padding: 12px 14px;
-    cursor: pointer; transition: background .12s, border-color .12s; position: relative;
+    cursor: pointer; transition: background .12s, border-color .12s;
   }
   .hc-card:hover { background: var(--bg-3); border-color: var(--line-strong); }
   .hc-card:active { background: var(--bg-3); }
@@ -4044,11 +4044,9 @@
   }
   .hc-head-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
   .hc-head-top { display: flex; align-items: center; gap: 5px; }
-  /* 卡片里的状态与旁边的评级 chip 同一套胶囊，不再是一块宽矩形 */
-  .hc-head-right .status { border-radius: 10px !important; padding: 2px 8px !important; justify-content: center; }
+  .hc-head-right .status { min-width: 88px; justify-content: center; }
   .hc-grade-row { display: flex; align-items: center; gap: 5px; }
-  /* 操作放在卡片右下角、与价格同一行，头部只留身份与状态 */
-  .hc-actions { display: flex; gap: 4px; position: absolute; right: 10px; bottom: 7px; }
+  .hc-actions { display: flex; gap: 4px; }
   .hc-action {
     all: unset; cursor: pointer; display: flex; align-items: center; justify-content: center;
     width: 24px; height: 24px; border-radius: 5px; color: var(--fg-3);
@@ -5531,8 +5529,9 @@
 
   /* Cards */
   .sect-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-  /* 状态只由右上角徽章与得分颜色表达，卡片本身不着色——26 张整片染色会盖过真正要看的数字 */
-  .sect-card { border-radius: 12px; padding: 12px 14px; border: 1px solid var(--line); background: var(--bg-1); display: flex; flex-direction: column; gap: 5px; }
+  /* 状态色只淡淡染一层，混在卡片底色里（不透出页面灰底） */
+  .sect-card { border-radius: 12px; padding: 12px 14px; border: 1px solid color-mix(in oklch, oklch(var(--st, var(--neutral-c)) / .22), var(--line) 45%); background: color-mix(in oklab, oklch(var(--st, var(--neutral-c))) var(--st-mix, 6%), var(--bg-1)); display: flex; flex-direction: column; gap: 5px; }
+  .sect-up { --st: var(--up-c); } .sect-start { --st: var(--orange-c); } .sect-cool { --st: var(--accent-c); } .sect-weak { --st: var(--down-c); }
   .sect-card-top { display: flex; justify-content: space-between; align-items: center; min-height: 20px; }
   .sect-rank { font-size: 10px; font-weight: 700; color: var(--fg-3); font-family: var(--f-mono); }
   .sect-state-badge { font-size: 9.5px; font-weight: 700; padding: 2px 6px; border-radius: 4px; }
@@ -5952,8 +5951,6 @@
     .opts-sb-table td.opts-sb-prin, .opts-sb-table td.opts-sb-method, .opts-sb-table td.opts-sb-timing { font-family: var(--f-sans); font-size: 11.5px; }
     .opts-sb-table td[data-l]::before { content: attr(data-l); color: var(--fg-3); margin-right: 8px; }
     .brief-title { flex-direction: column; align-items: flex-start; gap: 2px; }
-    .hc-actions { bottom: 5px; }
-    .hc-action { width: 30px; height: 30px; }
     .mo-scroll { grid-template-columns: 1fr; }
     .dd-table .dd-win i { display: none; }
     /* 列表一屏放完，不横滑 */
@@ -7258,8 +7255,8 @@
   </div>
 </div>
 
-<script src="data.js?v=962"></script>
-<script src="desk.js?v=962"></script>
+<script src="data.js?v=963"></script>
+<script src="desk.js?v=963"></script>
 <script>
 if ("serviceWorker" in navigator) {
   // Auto-reload when a new SW activates (skipWaiting in install + claim in activate
