@@ -105,7 +105,7 @@
       avgOpenWinPct  !== null ? `<span class="up">盈均+${avgOpenWinPct}%</span>`  : "",
       avgOpenLossPct !== null ? `<span class="down">亏均−${avgOpenLossPct}%</span>` : "",
     ].filter(Boolean).join(" · ");
-    const avgWinLossLine = avgWinLossParts ? `<div style="margin-top:1px;font-size:10px">${avgWinLossParts}</div>` : "";
+    const avgWinLossLine = avgWinLossParts ? `<div class="m-hide" style="margin-top:1px;font-size:10px">${avgWinLossParts}</div>` : "";
     const eqCount  = HOLDINGS.filter(h => h.kind === "equity").length;
     const etfCount = HOLDINGS.filter(h => h.kind === "etf").length;
     const crCount  = HOLDINGS.filter(h => h.kind === "crypto").length;
@@ -136,11 +136,11 @@
     const noStopCount  = HOLDINGS.filter(h => (h.stop == null) && h.qty > 0).length;
     const totalRiskPct = totalNotional > 0 && HOLDINGS.length ? totalRiskAmt / totalNotional * 100 : null;
     const riskCard = HOLDINGS.length ? card({
-      label: "TOTAL RISK · 总风险敞口", info: false,
+      label: '<span class="lb-en">TOTAL RISK · </span>总风险敞口', info: false,
       value: `<span class="down">−${fmt.usd(totalRiskAmt)}</span>`,
-      sub: `<span class="muted">${totalRiskPct != null ? totalRiskPct.toFixed(1) + "% 占总仓 · " : ""}${nearStopCount}笔近止损${noStopCount ? ` · ${noStopCount}笔无止损` : ""}</span>`,
+      sub: `<span class="muted">${totalRiskPct != null ? totalRiskPct.toFixed(1) + "% 占总仓" : ""}<span class="${nearStopCount ? "" : "m-hide"}">${totalRiskPct != null ? " · " : ""}${nearStopCount}笔近止损</span>${noStopCount ? ` · ${noStopCount}笔无止损` : ""}</span>`,
       spark: ""
-    }) : card({ label: "TOTAL RISK · 总风险敞口", info: false, value: `<span class="muted">—</span>`, sub: `<span class="muted">暂无持仓</span>`, spark: "" });
+    }) : card({ label: '<span class="lb-en">TOTAL RISK · </span>总风险敞口', info: false, value: `<span class="muted">—</span>`, sub: `<span class="muted">暂无持仓</span>`, spark: "" });
 
     // ── Best / Worst — the two current holdings furthest apart on % P&L. Points at "what
     // should I look at" more directly than the sector breakdown does; clicking either row
@@ -154,7 +154,7 @@
         <b class="ov-bw-pct ${fmt.sign(h.pnlPct || 0)}">${fmt.pct(h.pnlPct || 0)}</b>
       </div>` : `<div class="ov-bw-row ov-bw-empty"><span class="muted">—</span></div>`;
     const bwCard = `<div class="ov-card ov-bw">
-        <div class="ov-card-hd"><div class="ov-tick"></div><div class="label">BEST / WORST · 最佳/最差</div></div>
+        <div class="ov-card-hd"><div class="ov-tick"></div><div class="label"><span><span class="lb-en">BEST / WORST · </span>最佳/最差</span></div></div>
         ${bwRow(best, true)}
         ${worst ? bwRow(worst, false) : (HOLDINGS.length ? "" : bwRow(null))}
       </div>`;
@@ -164,24 +164,24 @@
       <div class="ov-card" id="nav-card">
         <div class="ov-card-hd">
           <div class="ov-tick"></div>
-          <div class="label" style="justify-content:space-between">NAV · 总资产<button class="nav-edit-btn" title="编辑基准总额"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button></div>
+          <div class="label" style="justify-content:space-between"><span><span class="lb-en">NAV · </span>总资产</span><button class="nav-edit-btn" title="编辑基准总额"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button></div>
         </div>
         <div class="value">$${portfolioValue.toLocaleString("en-US", { maximumFractionDigits: 0 })}</div>
         <div class="sub"><span class="muted">基准 $${totalNotional.toLocaleString("en-US",{maximumFractionDigits:0})} <span class="${pnlSign}" style="font-size:10.5px">${fmt.signed(totalPnlDollar)} 浮</span>${realizedPnl !== 0 ? ` <span class="${fmt.sign(realizedPnl)}" style="font-size:10.5px">${fmt.signed(realizedPnl)} 已</span>` : ""}</span></div>
       </div>
-      ${riskCard}
       ${card({
-        label: "DAY P&L · 今日盈亏", info: false,
+        label: '<span class="lb-en">DAY P&L · </span>今日盈亏', info: false,
         value: `<span class="${todaySign}">${fmt.signed(todayPnl)}</span>`,
         sub: `<span class="chip ${todaySign}">${fmt.pct(todayPct)}</span><span class="muted">vs 昨收</span>`,
         spark: ""
       })}
       ${card({
-        label: "OPEN P&L · 总浮盈/浮亏", info: false,
+        label: '<span class="lb-en">OPEN P&L · </span>总浮盈/浮亏', info: false,
         value: `<span class="${pnlSign}">${fmt.signed(totalPnlDollar)}</span>`,
-        sub: `<span class="chip ${pnlSign}">${fmt.pct(totalPnlPct)}</span><span class="muted">${HOLDINGS.length} 持仓 · ${winners}W · ${losers}L</span>${avgWinLossLine}`,
+        sub: `<span class="chip ${pnlSign}">${fmt.pct(totalPnlPct)}</span><span class="muted">${HOLDINGS.length} 持仓<span class="m-hide"> · ${winners}W · ${losers}L</span></span>${avgWinLossLine}`,
         spark: ""
       })}
+      ${riskCard}
       ${bwCard}
       ${pieCard()}
     `;
@@ -247,7 +247,7 @@
       <div class="ov-card">
         <div class="ov-card-hd">
           <div class="ov-tick"></div>
-          <div class="label">${label}${info ? `<span class="info">i</span>` : ""}</div>
+          <div class="label"><span>${label}</span>${info ? `<span class="info">i</span>` : ""}</div>
         </div>
         <div class="value">${value}</div>
         <div class="sub">${sub}</div>
@@ -319,7 +319,7 @@
 
     if (!rows.length) return `
       <div class="ov-pie ov-alloc">
-        <div class="alloc-head"><span class="label">ALLOCATION · 仓位分布</span></div>
+        <div class="alloc-head"><span class="label"><span class="lb-en">ALLOCATION · </span>仓位分布</span></div>
         <div class="alloc-empty">暂无持仓</div>
       </div>`;
 
@@ -328,7 +328,7 @@
     return `
       <div class="ov-pie ov-alloc">
         <div class="alloc-head">
-          <span class="label">ALLOCATION · 仓位分布</span>
+          <span class="label"><span class="lb-en">ALLOCATION · </span>仓位分布</span>
           <span class="alloc-head-r">
             <b class="big">${fmt.usd(investedAmt)}</b>
             <span class="alloc-head-sub">已投 · ${investedPct.toFixed(1)}%</span>
@@ -8520,7 +8520,7 @@ function rsAdjustGrade(grade, rsResult) {
     if (page !== currentPage) window.scrollTo(0, 0);
     document.body.classList.remove("fab-hide");
     currentPage = page;
-    localStorage.setItem("trendo_last_page", page);
+    try { sessionStorage.setItem("trendo_last_page", page); } catch (_) {}
     const VIEWS = { desk: "desk-view", inspirations: "inspirations-view", sim: "sim-view", analytics: "analytics-view", options: "options-view", market: "market-view" };
     const mainEl = document.querySelector("main");
     Object.entries(VIEWS).forEach(([p, id]) => {
@@ -21275,7 +21275,8 @@ function rsAdjustGrade(grade, rsResult) {
   // also work but sendBeacon needs no auth header (key travels in the URL).
   window.addEventListener("pagehide", _syncFlush);
   // Restore last visited page so refresh doesn't always reset to Dashboard
-  let _lastPage = localStorage.getItem("trendo_last_page");
+  // 重新打开平台一律从现持仓开始；只有同一个窗口内刷新才留在原页（sessionStorage 随窗口关闭清空）
+  let _lastPage = sessionStorage.getItem("trendo_last_page");
   if (_lastPage === "journal" || _lastPage === "watchlist") _lastPage = "inspirations";
   if (_lastPage && _lastPage !== "desk") switchPage(_lastPage);
 

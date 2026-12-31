@@ -5881,21 +5881,26 @@
   @media (max-width: 768px) {
     html:has(body.drawer-open) { overflow: hidden; }
     /* 总览：总资产、仓位分布整行，中间四张 2×2，与模拟仓同一排法 */
-    .overview { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; }
+    .overview { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; }
     .overview > * { grid-column: auto; }
     .overview > #nav-card, .overview > .ov-alloc { grid-column: 1 / -1; }
     .overview > .ov-card:not(#nav-card) .value { font-size: 19px; }
     .overview > #nav-card .value { font-size: 28px; }
-    .overview .ov-card .sub { font-size: 10px; }
+    .overview .ov-card .sub { font-size: 11px; }
+    /* 每张卡只留一个标签、一个数字、一行说明；英文名与次要拆分只在桌面显示 */
+    .lb-en, .overview .m-hide { display: none; }
+    .overview > .ov-card { padding: 14px; min-height: 0; gap: 10px; }
+    .overview > .ov-card .label { font-family: var(--f-sans); font-size: 11.5px; font-weight: 500; letter-spacing: 0; }
+    .ov-alloc .alloc-head .label { font-family: var(--f-sans); font-size: 11.5px; font-weight: 500; letter-spacing: 0; }
+    .overview .ov-bw-row { padding: 2px 6px; }
     .overview .ov-bw-sym, .overview .ov-bw-pct { font-size: 12px; }
     #sim-overview .sim-card-value { font-size: 19px; }
     #sim-overview .sim-card-sub { font-size: 10px; }
     /* 悬浮「+」在模拟仓页做的就是同一件事，标题下不再单占一行 */
     #sim-view .sim-topbar-actions { display: none; }
     .ov-card .sub { white-space: normal; flex-wrap: wrap; padding-right: 0; overflow: visible; gap: 4px 6px; line-height: 1.45; }
-    .overview .ov-card .label { letter-spacing: .02em; white-space: nowrap; }
+    .overview .ov-card .label { white-space: nowrap; }
     @media (max-width: 380px) {
-      .overview > .ov-card:not(#nav-card) .label { display: block; font-size: 9px; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; }
       .overview > .ov-card:not(#nav-card) .value { font-size: 18px; }
     }
     /* 列表一屏放完，不横滑 */
@@ -7140,8 +7145,8 @@
   </div>
 </div>
 
-<script src="data.js?v=957"></script>
-<script src="desk.js?v=957"></script>
+<script src="data.js?v=958"></script>
+<script src="desk.js?v=958"></script>
 <script>
 if ("serviceWorker" in navigator) {
   // Auto-reload when a new SW activates (skipWaiting in install + claim in activate
